@@ -252,11 +252,25 @@
   .osseta { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--sub); white-space: nowrap; }
   .osseta svg { transition: transform .2s; }
   .oscard.aberta .osseta svg { transform: rotate(180deg); }
-  .caltab td { min-width: 200px; } .caltab td:first-child { min-width: 0; width: 1%; white-space: nowrap; }
-  .calcel { display: flex; flex-direction: column; gap: 8px; } .calcel + .calcel { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--linha); }
-  @media (max-width: 600px) {
-    .caltab thead { display: none; } .caltab tr { display: block; border-top: 1px solid var(--linha); padding: 8px 0; } .caltab tr:first-child { border-top: 0; }
-    .caltab td { display: block; border: 0; padding: 6px 4px; min-width: 0; width: auto; } .caltab td.calvazia { display: none; }
+  /* Certificados de calibração por TAG (formato da tela interna do Gerador de Certificados, só leitura) */
+  .calbloco { border: 1px solid var(--linha); border-radius: 12px; overflow: hidden; margin-top: 12px; background: var(--card); }
+  .calcab { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 28px; padding: 12px 16px; background: #15233d; border-bottom: 1px solid var(--linha); }
+  .calcab .rot { display: block; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
+  .calcab-ins { flex: 1; min-width: 180px; }
+  .caltag { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 17px; }
+  .caldocs { min-width: 940px; table-layout: fixed; }
+  .caldocs th:nth-child(1) { width: 25%; } .caldocs th:nth-child(2) { width: 12%; } .caldocs th:nth-child(3) { width: 10%; } .caldocs th:nth-child(4) { width: 10%; }
+  .caldocs th:nth-child(5) { width: 12%; } .caldocs th:nth-child(6) { width: 11%; } .caldocs th:nth-child(7) { width: 20%; }
+  .caldocs th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  .caldocs td { vertical-align: middle; } .caldocs td.calacoes { text-align: right; white-space: nowrap; }
+  .calass { color: var(--ok); font-weight: 600; white-space: nowrap; cursor: help; }
+  @media (max-width: 700px) {
+    .calcab { gap: 8px 18px; }
+    .caldocs { min-width: 0; } .caldocs thead { display: none; }
+    .caldocs tr { display: block; padding: 10px 12px; border-top: 1px solid var(--linha); } .caldocs tr:first-child { border-top: 0; }
+    .caldocs td { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 0; padding: 3px 0; }
+    .caldocs td[data-rot]::before { content: attr(data-rot); color: var(--muted); font-size: 12px; }
+    .caldocs td.caldoc { display: block; padding-bottom: 6px; } .caldocs td.calacoes { justify-content: flex-start; padding-top: 8px; }
   }
   .osdet { display: none; border-top: 1px solid var(--linha); padding-top: 10px; }
   .oscard.aberta .osdet { display: block; }
@@ -845,8 +859,10 @@
     }
     botao.disabled = false; botao.textContent = txt;
   }
-  // ---------- Certificados de calibração agrupados pela TAG: válvula (PSV) e manômetro (PI) lado a lado ----------
-  var COLS_CAL = [['psv', 'Válvula de segurança'], ['pi', 'Manômetro'], ['outro', 'Outro instrumento']];
+  // ---------- Certificados de calibração agrupados pela TAG (mesmo formato da tela interna do Gerador de Certificados) ----------
+  // O cliente só visualiza: cabeçalho da TAG (instrumentos, OS, situação) e uma linha por certificado com Ver PDF / Baixar
+  var NOME_CAL = { psv: 'Válvula de segurança', pi: 'Manômetro' }, ORDEM_CAL = { psv: 0, pi: 1, outro: 2 };
+  var PESO_SIT = { vencido: 4, vencendo: 3, emdia: 2, sem: 1, nao: 0 };
   function tipoCal(nome) {
     var t = String(nome || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
     return /valvula|psv|safety|valve/.test(t) ? 'psv' : /manometro|\bpi\b|pressure gauge|vacuometro/.test(t) || !t ? 'pi' : 'outro';
@@ -856,35 +872,50 @@
   function docCal(x) { var val = isoDe(x.validade); return { tag: x.tag, os: x.os, nome: x.equipamento, tipo: tipoCal(x.equipamento), numero: x.numero, calib: isoDe(x.dataInspecao), val: val, sit: x.semValidade ? 'nao' : sitDe(val), doc: x }; }
   // Certificado registrado na OS que ainda não tem PDF liberado
   function certCal(c) { return { tag: c.tag, os: c.os, nome: c.tipo, tipo: tipoCal(c.tipo), numero: c.numero, calib: c.data, val: c.validade, sit: c.validade ? (c.situacao || 'sem') : null, doc: null }; }
-  function colsCal(itens) { return COLS_CAL.filter(function (c) { return c[0] !== 'outro' || itens.some(function (x) { return x.tipo === 'outro'; }); }); }
-  function cabCalPorTag(itens) { return '<th>TAG</th>' + colsCal(itens).map(function (c) { return '<th>' + c[1] + '</th>'; }).join(''); }
-  function celCal(x) {
-    // o tipo e a TAG vão em cada certificado: o cabeçalho da tabela some ao rolar
-    var rot = x.tipo === 'psv' ? 'Válvula de segurança' : x.tipo === 'pi' ? 'Manômetro' : (x.nome || 'Instrumento');
-    return '<div class="calcel"><div class="sub" style="text-transform:uppercase;letter-spacing:.04em;font-weight:700;color:' + (x.tipo === 'psv' ? 'var(--amb-t)' : x.tipo === 'pi' ? 'var(--azul)' : 'var(--sub)') + '">' + esc(rot) + (x.tagPropria ? ' · ' + esc(x.tagPropria) : '') + '</div>' +
-      '<div><b>Certificado ' + esc(x.numero || '—') + '</b><div class="sub">calibrado em ' + data(x.calib) + '</div></div>' +
-      '<div>' + (x.sit ? chipSit(x.sit, x.val) + (x.val ? ' <span class="sub">até ' + data(x.val) + '</span>' : '') : '<span class="sub">sem validade</span>') + '</div>' +
-      '<div>' + (x.doc ? botoesIcone(x.doc) : '<span class="sub">PDF ainda não liberado</span>') + '</div></div>';
+  function assinaturaCal(x) {
+    if (!x.doc) return '<span class="sub">—</span>';
+    if (!x.doc.assinado) return '<span class="sub">cópia para consulta</span>';
+    var a = x.doc.assinado, t = 'Assinado digitalmente por ' + (a.titular || 'IDEALLE') + ' (certificado ICP-Brasil)' + (a.em ? ' em ' + data(String(a.em).slice(0, 10)) : '') + '. Confira em validar.iti.gov.br';
+    return '<span class="calass" title="' + esc(t) + '">✓ assinado</span>';
   }
-  // Uma linha por TAG (e por OS quando a lista mistura OS); cada tipo de instrumento na sua coluna
-  function linhasCalPorTag(itens, comOs) {
-    var cols = colsCal(itens), grupos = [], porChave = {};
-    itens.forEach(function (x, i) {
+  function linhaCal(x) {
+    var nome = NOME_CAL[x.tipo] || x.nome || 'Instrumento';
+    return '<tr>' +
+      '<td class="caldoc"><b>Certificado · ' + esc(nome) + (x.tagPropria ? ' · ' + esc(x.tagPropria) : '') + '</b>' + (x.doc && x.doc.arquivo ? '<div class="sub" style="word-break:break-all">' + esc(x.doc.arquivo) + '</div>' : '') + '</td>' +
+      '<td data-rot="OS" class="mono">' + esc(x.os || '—') + '</td>' +
+      '<td data-rot="Nº do certificado">' + esc(x.numero || '—') + '</td>' +
+      '<td data-rot="Calibrado em">' + data(x.calib) + '</td>' +
+      '<td data-rot="Prazo de notificação">' + (x.val ? data(x.val) : x.sit === 'nao' ? '<span class="sub">sem validade</span>' : '—') + '</td>' +
+      '<td data-rot="Assinatura">' + assinaturaCal(x) + '</td>' +
+      '<td class="calacoes">' + (x.doc ? '<span class="bicones"><button type="button" class="bicone" data-laudo="' + esc(x.doc.chave) + '" data-acao="ver" title="Ver o PDF">' + iconeOlho() + '<span>Ver PDF</span></button>' +
+        '<button type="button" class="bicone" data-laudo="' + esc(x.doc.chave) + '" data-acao="baixar" title="Baixar o PDF">' + iconeBaixar() + '<span>Baixar</span></button></span>' : '<span class="sub">PDF ainda não liberado</span>') + '</td></tr>';
+  }
+  // Um bloco por TAG (e por OS quando a lista mistura OS)
+  function blocosCalPorTag(itens, comOs) {
+    var grupos = [], porChave = {};
+    itens.forEach(function (x) {
       var tagX = String(x.tag || '').trim().toUpperCase();
-      // válvulas "REF-04 A" / "REF-04 B" ficam na mesma linha do manômetro "REF-04"
+      // válvulas "REF-04 A" / "REF-04 B" ficam no mesmo bloco do manômetro "REF-04"
       var tag = tagX.replace(/\s+[A-Z]$/, '');
       x.tagPropria = tag !== tagX ? tagX : '';
-      var k = tag ? tag + (comOs ? '|' + (x.os || '') : '') : 'sem:' + i;
-      if (!porChave[k]) { porChave[k] = { tag: tag, os: x.os, itens: [] }; grupos.push(porChave[k]); }
+      var k = (tag || '~sem') + (comOs ? '|' + (x.os || '') : '');
+      if (!porChave[k]) { porChave[k] = { tag: tag, itens: [] }; grupos.push(porChave[k]); }
       porChave[k].itens.push(x);
     });
+    grupos.sort(function (a, b) { return (a.tag ? 0 : 1) - (b.tag ? 0 : 1) || String(a.tag).localeCompare(String(b.tag), 'pt-BR', { numeric: true }); });
     return grupos.map(function (g) {
-      var ok = g.itens.some(function (x) { return x.doc; });
-      return '<tr><td><span class="tagchip"><i' + (ok ? ' class="ok"' : '') + '></i>' + (g.tag ? esc(g.tag) : '<span style="color:var(--sub);font-weight:600">sem TAG</span>') + '</span>' + (comOs && g.os ? '<div class="sub">OS ' + esc(g.os) + '</div>' : '') + '</td>' +
-        cols.map(function (c) {
-          var dela = g.itens.filter(function (x) { return x.tipo === c[0]; });
-          return '<td data-rot="' + c[1] + '"' + (dela.length ? '' : ' class="calvazia"') + '>' + (dela.length ? dela.map(celCal).join('') : '<span class="sub calvazio">—</span>') + '</td>';
-        }).join('') + '</tr>';
+      g.itens.sort(function (a, b) { return ORDEM_CAL[a.tipo] - ORDEM_CAL[b.tipo] || String(a.numero || '').localeCompare(String(b.numero || ''), 'pt-BR', { numeric: true }); });
+      var oss = g.itens.map(function (x) { return x.os; }).filter(function (o, i, l) { return o && l.indexOf(o) === i; });
+      // situação da TAG: a pior entre os certificados dela
+      var pior = g.itens.filter(function (x) { return x.sit; }).sort(function (a, b) { return PESO_SIT[b.sit] - PESO_SIT[a.sit] || String(a.val || '').localeCompare(String(b.val || '')); })[0];
+      var n = g.itens.length;
+      return '<div class="calbloco"><div class="calcab">' +
+        '<div><span class="rot">TAG</span><b class="caltag">' + (g.tag ? esc(g.tag) : 'Sem TAG') + '</b></div>' +
+        '<div class="calcab-ins"><span class="rot">Instrumentos</span>' + (n === 1 ? '1 certificado de calibração' : n + ' certificados de calibração') + '</div>' +
+        '<div><span class="rot">OS</span><span class="mono">' + (oss.length ? esc(oss.join(', ')) : '—') + '</span></div>' +
+        '<div><span class="rot">Situação</span>' + (pior ? chipSit(pior.sit, pior.val) : '<span class="sub">—</span>') + '</div></div>' +
+        '<div class="tabela"><table class="caldocs"><thead><tr><th>Documento</th><th>OS</th><th>Nº do certificado</th><th>Calibrado em</th><th>Prazo de notificação</th><th>Assinatura</th><th></th></tr></thead><tbody>' +
+        g.itens.map(linhaCal).join('') + '</tbody></table></div></div>';
     }).join('');
   }
   // ---------- Página "Meus relatórios" (no modelo da página do cliente do sistema de relatórios) ----------
@@ -965,7 +996,7 @@
           '<td>' + (p ? '<span class="chip ' + p[1] + '">' + p[0] + '</span>' : '<span class="sub">—</span>') + '</td>') +
           '<td style="text-align:right">' + botoesIcone(x) + '</td></tr>';
       };
-      var linhasOs = soCal ? linhasCalPorTag(itensCal, false) : grupos.map(function (g) {
+      var linhasOs = soCal ? blocosCalPorTag(itensCal, false) : grupos.map(function (g) {
         if (!g.tag && (g.docs[0].tipo === 'spda' || g.docs[0].tipo === 'desenquadramento')) return linhaDoc(g.docs[0]);
         g.docs.sort(function (a, b) { return tipoDoc(a).ordem - tipoDoc(b).ordem; });
         var v = vasos.filter(function (w) { return w.tag === g.tag; })[0] || {};
@@ -986,8 +1017,8 @@
       }).join('') + tagsSemDoc.map(function (v) {
         return '<tr><td><span class="tagchip"><i></i>' + esc(v.tag) + '</span></td><td><b style="text-transform:uppercase">' + esc(v.nome || '—') + '</b></td><td>' + data(v.dataInspecao) + '</td><td colspan="3"><span class="sub">Laudo ainda não liberado</span></td></tr>';
       }).join('');
-      var cabTabela = soCal ? cabCalPorTag(itensCal) : soDq ? '<th>TAG</th><th>Equipamento</th><th>Avaliação</th><th></th><th>Resultado</th><th style="text-align:right">PDF</th>' : '<th>TAG</th><th>Equipamento</th><th>Inspeção</th><th>Próxima inspeção</th><th>Parecer</th><th style="text-align:right">PDF</th>';
-      var det = '<div class="osdet">' + (linhasOs ? '<div class="tabela"><table' + (soCal ? ' class="caltab"' : '') + '><thead><tr>' + cabTabela + '</tr></thead><tbody>' + linhasOs + '</tbody></table></div>'
+      var cabTabela = soDq ? '<th>TAG</th><th>Equipamento</th><th>Avaliação</th><th></th><th>Resultado</th><th style="text-align:right">PDF</th>' : '<th>TAG</th><th>Equipamento</th><th>Inspeção</th><th>Próxima inspeção</th><th>Parecer</th><th style="text-align:right">PDF</th>';
+      var det = '<div class="osdet">' + (linhasOs ? (soCal ? linhasOs : '<div class="tabela"><table><thead><tr>' + cabTabela + '</tr></thead><tbody>' + linhasOs + '</tbody></table></div>')
         : '<p class="vazio" style="margin:0">' + (termo ? 'Os laudos de termografia desta OS abrem no botão abaixo.' : 'Os relatórios desta OS ainda não foram liberados pela IDEALLE.') + '</p>') + '</div>';
       var seta = '<span class="osseta">' + (pdfsOs.length ? 'Ver ' + (soCal ? pdfsOs.length + ' certificado(s)' : plural(grupos.length, 'laudo', 'laudos') + (grupos.length < pdfsOs.length ? ' · ' + pdfsOs.length + ' documentos' : '')) : soCal ? 'Ver certificados' : 'Ver relatórios') + ' <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>';
       return '<div class="oscard"><div class="oscab" role="button" tabindex="0" aria-expanded="false" title="Clique para ver os relatórios desta OS"><span class="mono" style="font-size:17px">' + esc(o.codigo) + '</span>' +
@@ -1002,7 +1033,6 @@
     }).join('');
 
     var certsPub = docs.filter(function (x) { return x.tipo === 'calibracao'; });
-    var linhasCert = linhasCalPorTag(certsPub.map(docCal), true);
 
     tela.innerHTML = cabecalhoCliente(d.empresa) +
       '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px"><div><button class="btn sec peq" id="r-voltar" type="button">← Voltar ao painel</button>' +
@@ -1037,7 +1067,7 @@
       '</div>') +
       (soSpda ? (estado.spdaOss = oss, secaoSpda(docs, oss)) : '') +
       (soSpda ? '' : '<section class="card" id="rel-os"><div class="tit-sec"><h2>' + IC_OS + ' ORDENS DE SERVIÇO (' + oss.length + ')</h2></div>' + (cartoesOs || '<p class="vazio">Nenhuma OS ainda.</p>') + '</section>') +
-      (certsPub.length && !soCal ? '<section class="card" id="rel-calibracao"><div class="tit-sec"><h2>' + IC_VASO + ' CERTIFICADOS DE CALIBRAÇÃO (' + certsPub.length + ')</h2></div><div class="tabela"><table class="caltab"><thead><tr>' + cabCalPorTag(certsPub.map(docCal)) + '</tr></thead><tbody>' + linhasCert + '</tbody></table></div></section>' : '');
+      (certsPub.length && !soCal ? '<section class="card" id="rel-calibracao"><div class="tit-sec"><h2>' + IC_VASO + ' CERTIFICADOS DE CALIBRAÇÃO (' + certsPub.length + ')</h2></div>' + blocosCalPorTag(certsPub.map(docCal), true) + '</section>' : '');
 
     $('r-voltar').onclick = function () {
       if (soNr13 || soCal || soDq) { location.href = location.pathname + (VER_COMO ? '?ver_como=' + encodeURIComponent(VER_COMO) : ''); return; } // página aberta pelo cartão do serviço: volta ao painel do portal
