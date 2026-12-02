@@ -1562,6 +1562,8 @@
   }
   function gpSemOs(os) { os = String(os || '').trim(); return !os || /antigo/i.test(os); }
   function gpProxima(d) { return [d.proxExterno, d.proxInterno, d.proximaInspecao].filter(Boolean).map(dataVenc).filter(Boolean).sort()[0] || ''; }
+  // Registro de ocorrência (RO_OS-..._TAG.pdf): vai junto dos certificados da TAG, mas não é certificado nem tem validade
+  function gpRegistroOcorrencia(d) { return /^RO_/i.test(String(d.arquivo || '')) || /registro\s*de\s*ocorr/i.test(String(d.equipamento || '')); }
   function gpValvula(d) { return /v[aá]lvula|psv/i.test(String(d.equipamento || '') + ' ' + (/^CERT_/i.test(d.arquivo || '') ? (String(d.arquivo).match(/_(PI|PSV)-/i) || [''])[0] : '')); }
   function gpBytes(b64) { var bin = atob(b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
 
@@ -1629,7 +1631,8 @@
       var nome, ordem;
       // válvulas "REF-04 A" / "REF-04 B" ficam junto do manômetro "REF-04" (como no portal)
       var base = tipo === 'calibracao' ? tag.replace(/\s+[A-Z]$/, '') : tag;
-      if (tipo === 'calibracao') { var v = gpValvula(d); nome = 'Certificado · ' + (v ? 'Válvula de segurança' : 'Manômetro') + (base !== tag ? ' ' + tag.slice(base.length).trim() : ''); ordem = v ? 20 : 21; }
+      if (tipo === 'calibracao' && gpRegistroOcorrencia(d)) { nome = 'Registro de ocorrência'; ordem = 22; }
+      else if (tipo === 'calibracao') { var v = gpValvula(d); nome = 'Certificado · ' + (v ? 'Válvula de segurança' : 'Manômetro') + (base !== tag ? ' ' + tag.slice(base.length).trim() : ''); ordem = v ? 20 : 21; }
       else if (tipo === 'nr13') { var p = gpDocProntuario(d.arquivo || d.equipamento); nome = GP_NOMES[p]; ordem = GP_ORDEM[p]; }
       else { nome = GP_TIPOS[tipo] || tipo; ordem = 30; }
       return { k: k, d: d, tipo: tipo, tag: base, nome: nome, ordem: ordem };
@@ -1651,7 +1654,7 @@
         g.vaso = vasosOs[chaveTag(g.tag)] || null;
         g.oss = []; g.docs.forEach(function (i) { var o = gpSemOs(i.d.os) ? 'Sem OS' : String(i.d.os).toUpperCase(); if (g.oss.indexOf(o) < 0) g.oss.push(o); });
         g.prox = g.nr13.length ? (gpProxima(g.ref) || (g.vaso && g.vaso.proximo) || '') : '';
-        var datas = [g.prox].concat(g.cal.map(function (i) { return dataVenc(i.d.validade); })).filter(Boolean).sort();
+        var datas = [g.prox].concat(g.cal.filter(function (i) { return !gpRegistroOcorrencia(i.d); }).map(function (i) { return dataVenc(i.d.validade); })).filter(Boolean).sort();
         g.venc = datas[0] || '';
         g.situacao = situacaoVenc(g.venc);
         g.pend = pendenciasGrupo(g);
@@ -1681,7 +1684,7 @@
         p.push({ txt: (ossNr.length > 1 ? 'documentos em ' + ossNr.length + ' lugares no portal (' + ossNr.join(' e ') + ')' : 'documentos com dados diferentes do equipamento'), juntar: true, alvo: alvo });
       }
       if (g.tag && g.nr13.length && !g.prox) p.push({ txt: 'sem próxima inspeção: o cliente não recebe o aviso de vencimento.' });
-      var semPrazo = g.cal.filter(function (i) { return !i.d.validade; });
+      var semPrazo = g.cal.filter(function (i) { return !i.d.validade && !gpRegistroOcorrencia(i.d); });
       if (semPrazo.length) p.push({ txt: semPrazo.length + ' certificado(s) sem prazo de notificação.', umAno: semPrazo.map(function (i) { return i.k; }) });
       var errados = g.nr13.filter(function (i) { return tipoPeloNome(i.d.arquivo || '', '') === 'calibracao'; });
       if (errados.length) p.push({ txt: errados.length + ' certificado(s) estão como NR-13.', paraCal: errados.map(function (i) { return i.k; }) });
@@ -1766,7 +1769,7 @@
           '<div class="gp-f"><span class="gp-lab" title="Data em que o portal avisa o cliente do vencimento (o menor entre exame externo e interno)">Próxima inspeção</span>' + inp('data-gp-eq="' + gid + '" data-c="proximaInspecao"' + (g.prox ? '' : ' class="gp-falta"'), g.prox, '', 'date') + '</div>' +
           '<div class="gp-f"><span class="gp-lab">Parecer</span><select data-gp-eq="' + gid + '" data-c="parecer">' + GP_PARECER.concat(r.parecer && GP_PARECER.indexOf(String(r.parecer).toUpperCase()) < 0 ? [r.parecer] : []).map(function (p) { return '<option value="' + esc(p) + '"' + (String(r.parecer || '').toUpperCase() === p.toUpperCase() ? ' selected' : '') + '>' + esc(p || '—') + '</option>'; }).join('') + '</select></div>';
       } else {
-        h += '<div class="gp-f gp-larg"><span class="gp-lab">Instrumentos</span><span style="line-height:34px">' + g.cal.length + ' certificado(s) de calibração</span></div>' +
+        h += '<div class="gp-f gp-larg"><span class="gp-lab">Instrumentos</span><span style="line-height:34px">' + (function () { var nRo = g.cal.filter(function (i) { return gpRegistroOcorrencia(i.d); }).length; return (g.cal.length - nRo) + ' certificado(s) de calibração' + (nRo ? ' · ' + nRo + ' registro(s) de ocorrência' : ''); })() + '</span></div>' +
           '<div class="gp-f"><span class="gp-lab">OS</span>' + inp('data-gp-eq="' + gid + '" data-c="os" list="gp-oss" placeholder="ID-0000/2026"', os) + '</div>';
       }
       return h + '<div class="gp-f gp-sit"><span class="gp-lab">Situação</span>' + chip(g.situacao, g.venc) + '</div></div>';

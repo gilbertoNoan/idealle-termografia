@@ -543,7 +543,7 @@
       // Cada TAG é um equipamento (que tem vários documentos): o card conta equipamentos, não PDFs
       if (ativo && s[0] === 'nr13') { var tagsNr = {}; todosDocs().forEach(function (x) { if (x.tipo === 'nr13' && x.tag) tagsNr[String(x.tag).trim().toUpperCase()] = 1; }); info = 'Equipamentos: ' + Object.keys(tagsNr).length; }
       if (ativo && s[0] === 'calibracao') {
-        var docsCal = todosDocs().filter(function (x) { return x.tipo === 'calibracao'; }), qc = contarCalibracao((d.certificados || []).concat(docsCal));
+        var docsCal = todosDocs().filter(function (x) { return x.tipo === 'calibracao' && !ehRegistroOcorrencia(x); }), qc = contarCalibracao((d.certificados || []).concat(docsCal));
         info = 'PSV: ' + qc.psv + '\nPI: ' + qc.pi; }
       if (ativo && s[0] === 'desenquadramento') { var dDq = todosDocs().filter(function (x) { return x.tipo === 'desenquadramento'; }); info = 'Não obrigatórios: ' + dDq.filter(function (x) { return !x.enquadrado; }).length; }
       if (ativo && s[0] === 'tubulacao') { var dTub = todosDocs().filter(ehTubulacao); info = 'Linhas: ' + tagsTubulacao(dTub.filter(function (x) { return x.tag; })).length; }
@@ -586,7 +586,7 @@
       else if (v.parecer === 'APTO_COM_RESTRICOES') add('warn', 'nr13', 'Apto com restrições — ' + nome, 'O laudo pede correções. Veja as recomendações no relatório.', '1');
     });
     var vistos = {};
-    (d.certificados || []).concat(todosDocs().filter(function (x) { return x.tipo === 'calibracao'; })).forEach(function (c) {
+    (d.certificados || []).concat(todosDocs().filter(function (x) { return x.tipo === 'calibracao' && !ehRegistroOcorrencia(x); })).forEach(function (c) {
       var val = isoDe(c.validade); if (!val) return;
       var tipo = /valvula|psv|safety/i.test(String((c.tipo !== 'calibracao' && c.tipo) || c.equipamento || c.arquivo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')) ? 'Válvula de segurança (PSV)' : 'Manômetro (PI)';
       var chave = tipo + (c.tag || '') + (c.numero || '') + val; if (vistos[chave]) return; vistos[chave] = 1;
@@ -659,7 +659,7 @@
     }
     if (sv.calibracao) {
       // os mesmos instrumentos do card do resumo: certificados do sistema + PDFs de calibração do portal
-      var cc = instrumentosCalibracao((d.certificados || []).concat(todosDocs().filter(function (x) { return x.tipo === 'calibracao'; })));
+      var cc = instrumentosCalibracao((d.certificados || []).concat(todosDocs().filter(function (x) { return x.tipo === 'calibracao' && !ehRegistroOcorrencia(x); })));
       var psv = conta(cc, 'tipo', 'psv');
       var vz = [['Em dia', conta(cc, 'situacao', 'emdia'), COR.ok], ['Vence em 90 dias', conta(cc, 'situacao', 'vencendo'), COR.warn], ['Vencido', conta(cc, 'situacao', 'vencido'), COR.bad]];
       if (conta(cc, 'situacao', 'sem') + conta(cc, 'situacao', 'nao')) vz.push(['Sem validade', conta(cc, 'situacao', 'sem') + conta(cc, 'situacao', 'nao'), COR.cinza]);
@@ -861,15 +861,17 @@
   }
   // ---------- Certificados de calibração agrupados pela TAG (mesmo formato da tela interna do Gerador de Certificados) ----------
   // O cliente só visualiza: cabeçalho da TAG (instrumentos, OS, situação) e uma linha por certificado com Ver PDF / Baixar
-  var NOME_CAL = { psv: 'Válvula de segurança', pi: 'Manômetro' }, ORDEM_CAL = { psv: 0, pi: 1, outro: 2 };
+  var NOME_CAL = { psv: 'Válvula de segurança', pi: 'Manômetro' }, ORDEM_CAL = { psv: 0, pi: 1, outro: 2, ro: 3 };
   var PESO_SIT = { vencido: 4, vencendo: 3, emdia: 2, sem: 1, nao: 0 };
   function tipoCal(nome) {
     var t = String(nome || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
     return /valvula|psv|safety|valve/.test(t) ? 'psv' : /manometro|\bpi\b|pressure gauge|vacuometro/.test(t) || !t ? 'pi' : 'outro';
   }
+  // Registro de ocorrência (RO_OS-..._TAG.pdf) vai junto dos certificados da TAG, mas não é instrumento nem tem validade
+  function ehRegistroOcorrencia(x) { return /^RO_/i.test(String(x.arquivo || '')) || /registro\s*de\s*ocorr/i.test(String(x.equipamento || '')); }
   function sitDe(val) { return !val ? 'sem' : val < hoje() ? 'vencido' : dias(val) <= 90 ? 'vencendo' : 'emdia'; }
   // PDF liberado no portal
-  function docCal(x) { var val = isoDe(x.validade); return { tag: x.tag, os: x.os, nome: x.equipamento, tipo: tipoCal(x.equipamento), numero: x.numero, calib: isoDe(x.dataInspecao), val: val, sit: x.semValidade ? 'nao' : sitDe(val), doc: x }; }
+  function docCal(x) { if (ehRegistroOcorrencia(x)) return { tag: x.tag, os: x.os, nome: 'Registro de ocorrência', tipo: 'ro', calib: isoDe(x.dataInspecao), sit: null, doc: x }; var val = isoDe(x.validade); return { tag: x.tag, os: x.os, nome: x.equipamento, tipo: tipoCal(x.equipamento), numero: x.numero, calib: isoDe(x.dataInspecao), val: val, sit: x.semValidade ? 'nao' : sitDe(val), doc: x }; }
   // Certificado registrado na OS que ainda não tem PDF liberado
   function certCal(c) { return { tag: c.tag, os: c.os, nome: c.tipo, tipo: tipoCal(c.tipo), numero: c.numero, calib: c.data, val: c.validade, sit: c.validade ? (c.situacao || 'sem') : null, doc: null }; }
   function assinaturaCal(x) {
@@ -879,13 +881,13 @@
     return '<span class="calass" title="' + esc(t) + '">✓ assinado</span>';
   }
   function linhaCal(x) {
-    var nome = NOME_CAL[x.tipo] || x.nome || 'Instrumento';
-    return '<tr>' +
-      '<td class="caldoc"><b>Certificado · ' + esc(nome) + (x.tagPropria ? ' · ' + esc(x.tagPropria) : '') + '</b>' + (x.doc && x.doc.arquivo ? '<div class="sub" style="word-break:break-all">' + esc(x.doc.arquivo) + '</div>' : '') + '</td>' +
+    var ro = x.tipo === 'ro', nome = NOME_CAL[x.tipo] || x.nome || 'Instrumento';
+    return '<tr' + (ro ? ' class="calro"' : '') + '>' +
+      '<td class="caldoc"><b>' + (ro ? 'Registro de ocorrência' : 'Certificado · ' + esc(nome)) + (x.tagPropria ? ' · ' + esc(x.tagPropria) : '') + '</b>' + (x.doc && x.doc.arquivo ? '<div class="sub" style="word-break:break-all">' + esc(x.doc.arquivo) + '</div>' : '') + '</td>' +
       '<td data-rot="OS" class="mono">' + esc(x.os || '—') + '</td>' +
-      '<td data-rot="Nº do certificado">' + esc(x.numero || '—') + '</td>' +
+      '<td data-rot="Nº do certificado">' + (ro ? '<span class="sub">—</span>' : esc(x.numero || '—')) + '</td>' +
       '<td data-rot="Calibrado em">' + data(x.calib) + '</td>' +
-      '<td data-rot="Prazo de notificação">' + (x.val ? data(x.val) : x.sit === 'nao' ? '<span class="sub">sem validade</span>' : '—') + '</td>' +
+      '<td data-rot="Prazo de notificação">' + (ro ? '<span class="sub">—</span>' : x.val ? data(x.val) : x.sit === 'nao' ? '<span class="sub">sem validade</span>' : '—') + '</td>' +
       '<td data-rot="Assinatura">' + assinaturaCal(x) + '</td>' +
       '<td class="calacoes">' + (x.doc ? '<span class="bicones"><button type="button" class="bicone" data-laudo="' + esc(x.doc.chave) + '" data-acao="ver" title="Ver o PDF">' + iconeOlho() + '<span>Ver PDF</span></button>' +
         '<button type="button" class="bicone" data-laudo="' + esc(x.doc.chave) + '" data-acao="baixar" title="Baixar o PDF">' + iconeBaixar() + '<span>Baixar</span></button></span>' : '<span class="sub">PDF ainda não liberado</span>') + '</td></tr>';
@@ -908,10 +910,10 @@
       var oss = g.itens.map(function (x) { return x.os; }).filter(function (o, i, l) { return o && l.indexOf(o) === i; });
       // situação da TAG: a pior entre os certificados dela
       var pior = g.itens.filter(function (x) { return x.sit; }).sort(function (a, b) { return PESO_SIT[b.sit] - PESO_SIT[a.sit] || String(a.val || '').localeCompare(String(b.val || '')); })[0];
-      var n = g.itens.length;
+      var nRo = g.itens.filter(function (x) { return x.tipo === 'ro'; }).length, n = g.itens.length - nRo;
       return '<div class="calbloco"><div class="calcab">' +
         '<div><span class="rot">TAG</span><b class="caltag">' + (g.tag ? esc(g.tag) : 'Sem TAG') + '</b></div>' +
-        '<div class="calcab-ins"><span class="rot">Instrumentos</span>' + (n === 1 ? '1 certificado de calibração' : n + ' certificados de calibração') + '</div>' +
+        '<div class="calcab-ins"><span class="rot">Instrumentos</span>' + (n === 1 ? '1 certificado de calibração' : n + ' certificados de calibração') + (nRo ? ' · ' + (nRo === 1 ? '1 registro de ocorrência' : nRo + ' registros de ocorrência') : '') + '</div>' +
         '<div><span class="rot">OS</span><span class="mono">' + (oss.length ? esc(oss.join(', ')) : '—') + '</span></div>' +
         '<div><span class="rot">Situação</span>' + (pior ? chipSit(pior.sit, pior.val) : '<span class="sub">—</span>') + '</div></div>' +
         '<div class="tabela"><table class="caldocs"><thead><tr><th>Documento</th><th>OS</th><th>Nº do certificado</th><th>Calibrado em</th><th>Prazo de notificação</th><th>Assinatura</th><th></th></tr></thead><tbody>' +
@@ -1020,7 +1022,7 @@
       var cabTabela = soDq ? '<th>TAG</th><th>Equipamento</th><th>Avaliação</th><th></th><th>Resultado</th><th style="text-align:right">PDF</th>' : '<th>TAG</th><th>Equipamento</th><th>Inspeção</th><th>Próxima inspeção</th><th>Parecer</th><th style="text-align:right">PDF</th>';
       var det = '<div class="osdet">' + (linhasOs ? (soCal ? linhasOs : '<div class="tabela"><table><thead><tr>' + cabTabela + '</tr></thead><tbody>' + linhasOs + '</tbody></table></div>')
         : '<p class="vazio" style="margin:0">' + (termo ? 'Os laudos de termografia desta OS abrem no botão abaixo.' : 'Os relatórios desta OS ainda não foram liberados pela IDEALLE.') + '</p>') + '</div>';
-      var seta = '<span class="osseta">' + (pdfsOs.length ? 'Ver ' + (soCal ? pdfsOs.length + ' certificado(s)' : plural(grupos.length, 'laudo', 'laudos') + (grupos.length < pdfsOs.length ? ' · ' + pdfsOs.length + ' documentos' : '')) : soCal ? 'Ver certificados' : 'Ver relatórios') + ' <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>';
+      var seta = '<span class="osseta">' + (pdfsOs.length ? 'Ver ' + (soCal ? pdfsOs.length + ' documento(s)' : plural(grupos.length, 'laudo', 'laudos') + (grupos.length < pdfsOs.length ? ' · ' + pdfsOs.length + ' documentos' : '')) : soCal ? 'Ver certificados' : 'Ver relatórios') + ' <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>';
       return '<div class="oscard"><div class="oscab" role="button" tabindex="0" aria-expanded="false" title="Clique para ver os relatórios desta OS"><span class="mono" style="font-size:17px">' + esc(o.codigo) + '</span>' +
         (st ? '<span class="chip ' + (st === 'Concluída' ? 'c-ok' : 'c-warn') + '">' + esc(st === 'Concluída' ? 'Concluída' : 'Em andamento') + '</span>' : '') +
         '<span class="sub">' + data(o.abertura) + ' · ' + (pdfsOs.length || !termo ? pdfsOs.length + ' documento(s)' : (termo.qtd || 0) + ' ponto(s) de termografia') + (o.servicos.length ? ' · ' + esc(o.servicos.join(', ')) : '') + '</span>' + seta + '</div>' +
@@ -1040,12 +1042,12 @@
       (docsPdf.length ? '<button class="btn" id="r-zip-todos" type="button">' + iconeBaixar() + '&nbsp;Baixar todos os PDFs (ZIP)</button>' : '') + '</div>' +
       '<div class="rkpis">' + (soCal ? (function () {
         // Validades: certificados publicados mais os registrados na OS que ainda não têm PDF
-        var sits = certsPub.map(function (x) { return sitCert(x).sit; }).concat(certs.filter(function (c) { return !certsPub.some(function (x) { return x.os === c.os && x.tag === c.tag && (!c.numero || !x.numero || String(x.numero) === String(c.numero)); }); }).map(function (c) { return c.situacao; }));
+        var sits = certsPub.filter(function (x) { return !ehRegistroOcorrencia(x); }).map(function (x) { return sitCert(x).sit; }).concat(certs.filter(function (c) { return !certsPub.some(function (x) { return x.os === c.os && x.tag === c.tag && (!c.numero || !x.numero || String(x.numero) === String(c.numero)); }); }).map(function (c) { return c.situacao; }));
         var cv = sits.filter(function (s) { return s === 'vencido'; }).length, cp = sits.filter(function (s) { return s === 'vencendo'; }).length;
         // Instrumentos por tipo (TAG única): válvulas de segurança (PSV) e manômetros (PI)
-        var qcal = contarCalibracao(certs.concat(certsPub)), nPsv = qcal.psv, nPi = qcal.pi;
+        var qcal = contarCalibracao(certs.concat(certsPub.filter(function (x) { return !ehRegistroOcorrencia(x); }))), nPsv = qcal.psv, nPi = qcal.pi;
         var tipoDoc = function (x) { return /v[aá]lvula|psv|safety/i.test(x.equipamento || x.tipo || '') ? 'psv' : 'pi'; };
-        var dispPsv = certsPub.filter(function (x) { return tipoDoc(x) === 'psv'; }).length, dispPi = certsPub.length - dispPsv;
+        var certsInst = certsPub.filter(function (x) { return !ehRegistroOcorrencia(x); }), dispPsv = certsInst.filter(function (x) { return tipoDoc(x) === 'psv'; }).length, dispPi = certsInst.length - dispPsv;
         return kpi(oss.length, 'var(--texto)', 'Ordens de serviço', andamento + ' em andamento · ' + (oss.length - andamento) + ' concluída(s)') +
           kpi(nPsv, 'var(--amb-t)', 'Válvulas de segurança (PSV)', dispPsv + ' certificado(s) disponível(is)') +
           kpi(nPi, 'var(--amb-t)', 'Manômetros (PI)', dispPi + ' certificado(s) disponível(is)') +
