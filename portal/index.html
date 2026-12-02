@@ -257,7 +257,8 @@
   .calcab { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 28px; padding: 12px 16px; background: #15233d; border-bottom: 1px solid var(--linha); }
   .calcab .rot { display: block; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
   .calcab-ins { flex: 1; min-width: 180px; }
-  .caltag { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 17px; }
+  .caltag { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 17px; color: var(--amb-t); }
+  .calos { font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--texto); white-space: nowrap; }
   .caldocs { min-width: 940px; table-layout: fixed; }
   .caldocs th:nth-child(1) { width: 25%; } .caldocs th:nth-child(2) { width: 12%; } .caldocs th:nth-child(3) { width: 10%; } .caldocs th:nth-child(4) { width: 10%; }
   .caldocs th:nth-child(5) { width: 12%; } .caldocs th:nth-child(6) { width: 11%; } .caldocs th:nth-child(7) { width: 20%; }
@@ -884,7 +885,7 @@
     var ro = x.tipo === 'ro', nome = NOME_CAL[x.tipo] || x.nome || 'Instrumento';
     return '<tr' + (ro ? ' class="calro"' : '') + '>' +
       '<td class="caldoc"><b>' + (ro ? 'Registro de ocorrência' : 'Certificado · ' + esc(nome)) + (x.tagPropria ? ' · ' + esc(x.tagPropria) : '') + '</b>' + (x.doc && x.doc.arquivo ? '<div class="sub" style="word-break:break-all">' + esc(x.doc.arquivo) + '</div>' : '') + '</td>' +
-      '<td data-rot="OS" class="mono">' + esc(x.os || '—') + '</td>' +
+      '<td data-rot="OS" class="calos">' + esc(x.os || '—') + '</td>' +
       '<td data-rot="Nº do certificado">' + (ro ? '<span class="sub">—</span>' : esc(x.numero || '—')) + '</td>' +
       '<td data-rot="Calibrado em">' + data(x.calib) + '</td>' +
       '<td data-rot="Prazo de notificação">' + (ro ? '<span class="sub">—</span>' : x.val ? data(x.val) : x.sit === 'nao' ? '<span class="sub">sem validade</span>' : '—') + '</td>' +
@@ -914,7 +915,7 @@
       return '<div class="calbloco"><div class="calcab">' +
         '<div><span class="rot">TAG</span><b class="caltag">' + (g.tag ? esc(g.tag) : 'Sem TAG') + '</b></div>' +
         '<div class="calcab-ins"><span class="rot">Instrumentos</span>' + (n === 1 ? '1 certificado de calibração' : n + ' certificados de calibração') + (nRo ? ' · ' + (nRo === 1 ? '1 registro de ocorrência' : nRo + ' registros de ocorrência') : '') + '</div>' +
-        '<div><span class="rot">OS</span><span class="mono">' + (oss.length ? esc(oss.join(', ')) : '—') + '</span></div>' +
+        '<div><span class="rot">OS</span><span class="calos">' + (oss.length ? esc(oss.join(', ')) : '—') + '</span></div>' +
         '<div><span class="rot">Situação</span>' + (pior ? chipSit(pior.sit, pior.val) : '<span class="sub">—</span>') + '</div></div>' +
         '<div class="tabela"><table class="caldocs"><thead><tr><th>Documento</th><th>OS</th><th>Nº do certificado</th><th>Calibrado em</th><th>Prazo de notificação</th><th>Assinatura</th><th></th></tr></thead><tbody>' +
         g.itens.map(linhaCal).join('') + '</tbody></table></div></div>';
@@ -1023,7 +1024,7 @@
       var det = '<div class="osdet">' + (linhasOs ? (soCal ? linhasOs : '<div class="tabela"><table><thead><tr>' + cabTabela + '</tr></thead><tbody>' + linhasOs + '</tbody></table></div>')
         : '<p class="vazio" style="margin:0">' + (termo ? 'Os laudos de termografia desta OS abrem no botão abaixo.' : 'Os relatórios desta OS ainda não foram liberados pela IDEALLE.') + '</p>') + '</div>';
       var seta = '<span class="osseta">' + (pdfsOs.length ? 'Ver ' + (soCal ? pdfsOs.length + ' documento(s)' : plural(grupos.length, 'laudo', 'laudos') + (grupos.length < pdfsOs.length ? ' · ' + pdfsOs.length + ' documentos' : '')) : soCal ? 'Ver certificados' : 'Ver relatórios') + ' <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>';
-      return '<div class="oscard"><div class="oscab" role="button" tabindex="0" aria-expanded="false" title="Clique para ver os relatórios desta OS"><span class="mono" style="font-size:17px">' + esc(o.codigo) + '</span>' +
+      return '<div class="oscard"><div class="oscab" role="button" tabindex="0" aria-expanded="false" title="Clique para ver os relatórios desta OS"><span class="mono" style="font-size:17px;color:var(--texto)">' + esc(o.codigo) + '</span>' +
         (st ? '<span class="chip ' + (st === 'Concluída' ? 'c-ok' : 'c-warn') + '">' + esc(st === 'Concluída' ? 'Concluída' : 'Em andamento') + '</span>' : '') +
         '<span class="sub">' + data(o.abertura) + ' · ' + (pdfsOs.length || !termo ? pdfsOs.length + ' documento(s)' : (termo.qtd || 0) + ' ponto(s) de termografia') + (o.servicos.length ? ' · ' + esc(o.servicos.join(', ')) : '') + '</span>' + seta + '</div>' +
         det +
