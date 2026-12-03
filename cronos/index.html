@@ -1120,6 +1120,10 @@
     if (!m.validade && c.validade) { m.validade = c.validade; mudou = true; }
     return mudou;
   }
+  // Serviço do portal em que a ART / o padrão aparece (cada sistema tem o seu padrão)
+  var SERVICOS_PORTAL_DOC = [['', 'Todos os serviços'], ['nr13', 'NR-13'], ['tubulacao', 'Tubulação'], ['desenquadramento', 'NR-13 não obrigatório'], ['calibracao', 'Calibração (certificados)'], ['termografia', 'Termografia'], ['spda', 'SPDA'], ['nr10', 'NR-10'], ['avcb', 'AVCB / NR-23'], ['linhavida', 'Linha de vida'], ['obra', 'Obra civil']];
+  function selServico(attr, v) { return '<select ' + attr + ' style="width:auto">' + SERVICOS_PORTAL_DOC.map(function (o) { return '<option value="' + o[0] + '"' + ((v || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>'; }
+  function servicoPadraoDoc(tipo, padraoDe) { return tipo === 'padrao' ? (padraoDe === 'espessura' ? 'nr13' : 'calibracao') : ''; }
   function selTipo(attr, v) {
     return '<select ' + attr + ' style="min-width:190px;width:auto"><option value="nr13"' + (v === 'nr13' ? ' selected' : '') + '>Relatório NR-13</option><option value="tub"' + (v === 'tub' ? ' selected' : '') + '>Relatório de tubulação</option><option value="desenq"' + (v === 'desenq' ? ' selected' : '') + '>NR-13 não obrigatório</option><option value="art"' + (v === 'art' ? ' selected' : '') + '>ART da OS</option><option value="padrao"' + (v === 'padrao' ? ' selected' : '') + '>Padrão da calibração (PSV e PI)</option><option value="padraoesp"' + (v === 'padraoesp' ? ' selected' : '') + '>Padrão ME</option><option value="pi"' + (v === 'pi' ? ' selected' : '') + '>Certificado · Manômetro</option><option value="psv"' + (v === 'psv' ? ' selected' : '') + '>Certificado · Válvula</option></select>';
   }
@@ -1151,6 +1155,7 @@
       '<p class="muted" style="margin-top:0"><b>Assinados no token:</b> escolha a pasta assinada pelos .bat (ZIP do NR-13 ou dos Certificados). O PDF assinado vai sem nenhuma alteração e substitui a cópia para consulta da mesma TAG e OS que já estava no portal.</p>' +
       '<p class="muted" style="margin-top:0"><b>Antigos (sem assinatura):</b> relatórios NR-13 e certificados feitos antes dos sistemas vão como cópia para consulta (faixa no rodapé). Baixe a pasta do Google Drive e escolha os arquivos ou a pasta inteira.</p>' +
       '<div class="grid"><div><label>Tipo (quando o nome não diz)</label><select id="pp-tipo"><option value="nr13">Relatórios NR-13</option><option value="tub">Relatórios de tubulação</option><option value="desenq">NR-13 não obrigatório (descaracterização)</option><option value="art">ART da OS</option><option value="padrao">Certificado do padrão da calibração (PSV e PI)</option><option value="padraoesp">Certificado do padrão ME</option><option value="calibracao">Certificados de calibração</option></select></div>' +
+      '<div id="pp-serv-box" style="display:none"><label>Para qual serviço do portal (ART / padrão)</label>' + selServico('id="pp-serv"', '') + '</div>' +
       '<div><label>OS (para todos os que não tiverem no nome)</label><input id="pp-os" list="pp-oss" placeholder="clique e escolha a OS do cliente"></div>' +
       '<datalist id="pp-oss">' + cache.ordens.filter(function (o) { return o.empresaId === empId; }).map(codOS).filter(Boolean).filter(function (o, i, a) { return a.indexOf(o) === i; }).sort().reverse().map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist>' +
       '<div><label>Data da inspeção/calibração (quando não estiver no nome)</label><input id="pp-data" type="date"></div>' +
@@ -1165,15 +1170,24 @@
       '<div id="pp-lista" class="muted">Nenhum arquivo escolhido.</div><p id="pp-status" class="muted"></p>' +
       '<div id="pp-noportal"></div>' +
       '<div class="acoes"><button class="btn" id="pp-enviar">Enviar ao portal</button><button class="btn sec" id="pp-voltar">Voltar</button></div>');
+    // caixa "Para qual serviço do portal" aparece quando o Tipo é ART ou padrão
+    function caixaServico() {
+      var padrao = $('pp-tipo').value, especial = padrao === 'art' || padrao === 'padrao' || padrao === 'padraoesp';
+      $('pp-serv-box').style.display = especial || lista.some(function (x) { return x.tipoAuto === 'art' || x.tipoAuto === 'padrao'; }) ? '' : 'none';
+      if (!$('pp-serv').dataset.mexido) $('pp-serv').value = padrao === 'padrao' ? 'calibracao' : padrao === 'padraoesp' ? 'nr13' : '';
+      return especial;
+    }
     function desenhar() {
+      caixaServico();
       if (!lista.length) { $('pp-lista').innerHTML = 'Nenhum arquivo escolhido.'; $('pp-enviar').disabled = false; return; }
       var padrao = $('pp-tipo').value;
       // ART e padrões escolhidos no Tipo acima valem mais que o tipo adivinhado pelo nome
       // (um certificado de padrão chamado "Certificado de calibração ..." ia como certificado de calibração)
-      var especial = padrao === 'art' || padrao === 'padrao' || padrao === 'padraoesp';
+      var especial = caixaServico();
       lista.forEach(function (x) { var doTopo = padrao === 'tub' ? 'nr13' : padrao === 'desenq' ? 'desenquadramento' : padrao === 'padraoesp' ? 'padrao' : padrao;
         x.tipo = x.tipoLinha ? x.tipoAuto : especial ? doTopo : (x.tipoAuto || doTopo);
         // padrão: da calibração (válvula e manômetro, o mesmo certificado) ou da medição de espessura (ultrassom)
+        if ((x.tipo === 'art' || x.tipo === 'padrao') && !x.servicoLinha) x.servico = $('pp-serv').dataset.mexido ? $('pp-serv').value : null;
         if (x.tipo === 'padrao' && !x.padraoEscolhido) x.padraoDe = /ultrass|espessur|usm|medidor|(^|[^a-z])me([^a-z]|$)/i.test((x.pasta || '') + ' ' + (x.arquivo || '')) || padrao === 'padraoesp' ? 'espessura' : 'calibracao';
         // tubulação = relatório NR-13 de linha; escolhido na linha ou pelo tipo acima
         x.tub = x.tipo === 'nr13' && (x.tubEscolhido !== undefined ? x.tubEscolhido : padrao === 'tub'); x.chavePortal = x.assinantes ? noPortal(x) : null;
@@ -1187,7 +1201,7 @@
             '<td><input data-i="' + i + '" data-c="tag" value="' + esc(x.tag) + '" style="width:110px"></td>' +
             '<td><input data-i="' + i + '" data-c="os" list="pp-oss" value="' + esc(x.os) + '" placeholder="' + (x.tipo === 'padrao' ? 'vazio = todas as OS' : 'da caixa acima') + '" style="width:130px"></td>' +
             '<td><input data-i="' + i + '" data-c="data" type="date" value="' + esc(x.data) + '"></td>' +
-            '<td style="white-space:nowrap">' + (x.tipo === 'art' || x.tipo === 'padrao' ? '<span class="muted" style="font-size:12px">' + (x.tipo === 'art' ? 'ART' : x.padraoDe === 'espessura' ? 'padrão ME' : 'padrão da calibração (PSV e PI)') + ' · aparece no rodapé da OS no portal' + (x.tipo === 'padrao' ? ' (sem OS: em todas as OS)' : '') + '</span>' : x.tipo === 'desenquadramento' ? '<span class="muted" style="font-size:12px">laudo de desenquadramento · sem validade</span>' : x.semVal ? '<span class="muted" style="font-size:12px">sem validade</span>' + (x.tipo === 'calibracao' ? ' <input data-i="' + i + '" data-c="numero" value="' + esc(x.numero || '') + '" placeholder="Nº" style="width:110px">' : '') : x.tipo === 'calibracao' ? '<input data-i="' + i + '" data-c="numero" value="' + esc(x.numero || '') + '" placeholder="Nº" style="width:110px"> <input data-i="' + i + '" data-c="validade" type="date" value="' + esc(x.validade || '') + '" title="Validade">' :
+            '<td style="white-space:nowrap">' + (x.tipo === 'art' || x.tipo === 'padrao' ? '<span class="muted" style="font-size:12px">' + (x.tipo === 'art' ? 'ART' : x.padraoDe === 'espessura' ? 'padrão ME' : 'padrão da calibração (PSV e PI)') + ' para: </span>' + selServico('data-i="' + i + '" data-c="servico"', x.servico != null ? x.servico : servicoPadraoDoc(x.tipo, x.padraoDe)) : x.tipo === 'desenquadramento' ? '<span class="muted" style="font-size:12px">laudo de desenquadramento · sem validade</span>' : x.semVal ? '<span class="muted" style="font-size:12px">sem validade</span>' + (x.tipo === 'calibracao' ? ' <input data-i="' + i + '" data-c="numero" value="' + esc(x.numero || '') + '" placeholder="Nº" style="width:110px">' : '') : x.tipo === 'calibracao' ? '<input data-i="' + i + '" data-c="numero" value="' + esc(x.numero || '') + '" placeholder="Nº" style="width:110px"> <input data-i="' + i + '" data-c="validade" type="date" value="' + esc(x.validade || '') + '" title="Validade">' :
               (function () { var j = camposNr13(x.doJson), pr = x.proxima || [j.proxExterno, j.proxInterno, j.proximaInspecao].filter(Boolean).sort()[0] || '';
                 return '<span class="muted" style="font-size:12px">próxima inspeção</span><br><input data-i="' + i + '" data-c="proxima" type="date" value="' + esc(pr) + '" title="Próxima inspeção do equipamento (prazo da categoria ou do PH)">'; })()) +
               (x.doJson ? '<br><span style="color:var(--ok,#4ade80);font-size:12px">dados do JSON</span>' : '') +
@@ -1199,6 +1213,7 @@
           var x = lista[+el.dataset.i], c = el.dataset.c;
           if (c === 'tipo') { x.tipoLinha = true; x.tipoAuto = el.value === 'nr13' || el.value === 'tub' ? 'nr13' : el.value === 'desenq' ? 'desenquadramento' : el.value === 'art' ? 'art' : el.value === 'padrao' || el.value === 'padraoesp' ? 'padrao' : 'calibracao';
           if (x.tipoAuto === 'padrao') { x.padraoEscolhido = true; x.padraoDe = el.value === 'padraoesp' ? 'espessura' : 'calibracao'; } x.tubEscolhido = el.value === 'tub'; x.psv = el.value === 'psv'; desenhar(); return; }
+          if (c === 'servico') { x.servicoLinha = true; x.servico = el.value; return; }
           x[c] = el.value.trim();
         };
       });
@@ -1321,7 +1336,8 @@
       if (!lidos.length) toast('O navegador não conseguiu ler a pasta. Use o botão "Escolher pasta" ou arraste o ZIP.');
       await adicionar(lidos);
     });
-    $('pp-tipo').onchange = desenhar;
+    $('pp-tipo').onchange = function () { delete $('pp-serv').dataset.mexido; desenhar(); };
+    $('pp-serv').onchange = function () { this.dataset.mexido = '1'; desenhar(); };
     $('pp-semval').onchange = function () { $('pp-val').disabled = this.checked; if (this.checked) $('pp-val').value = ''; desenhar(); };
     // aberto pelo Painel do portal: Voltar fecha e o painel recarrega
     $('pp-voltar').onclick = function () { if ($('gp-tela') && $('gp-tela').style.display === 'block') fecharModal(); else telaAcessoPortal(empId); };
@@ -1366,6 +1382,7 @@
           if (tipoX === 'calibracao') { meta.validade = semVal ? '' : (x.validade || val || ''); if (x.numero) meta.numero = x.numero; }
           if (semVal) meta.semValidade = true;
           if (tipoX === 'padrao') meta.padraoDe = x.padraoDe || 'calibracao';
+          if (tipoX === 'art' || tipoX === 'padrao') meta.servico = x.servico != null ? x.servico : servicoPadraoDoc(tipoX, meta.padraoDe);
           if (x.doJson) ['fluido', 'faixa', 'modelo', 'pressaoAjuste', 'pressaoAbertura', 'pressaoFechamento'].forEach(function (c) { if (x.doJson[c]) meta[c] = x.doJson[c]; });
           var dadosEquip = tipoX === 'nr13' && !semVal ? Object.assign(camposNr13(x.doJson), x.proxima ? { proximaInspecao: x.proxima } : {}) : tipoX === 'nr13' ? Object.assign(camposNr13(x.doJson), { proxExterno: '', proxInterno: '', proximaInspecao: '' }) : {};
           Object.assign(meta, dadosEquip);
@@ -1434,7 +1451,7 @@
         '<div style="max-height:260px;overflow:auto"><table><thead><tr><th style="width:28px"><input type="checkbox" id="pp-marcar-todos" title="Marcar todos"></th><th>Arquivo</th><th>TAG</th><th>OS</th><th>Tipo</th><th>Nº / calibrado em / prazo de notificação · NR-13: inspeção / próxima inspeção</th><th></th></tr></thead><tbody>' +
         ks.map(function (k) { var d = indicePortal[k];
           return '<tr><td><input type="checkbox" data-marcar="' + esc(k) + '"></td><td style="max-width:260px;word-break:break-all">' + esc(d.arquivo || d.equipamento || k) + '</td><td>' + esc(d.tag || '') + '</td><td>' + ((d.tipo || 'nr13') === 'nr13' && d.tag ? '<input data-kt="' + esc(k) + '" data-campo="os" value="' + esc(d.os || '') + '" placeholder="ID-0000/2026" style="width:110px" title="OS (vale para todos os documentos desta TAG)">' :
-              d.tipo === 'art' || d.tipo === 'padrao' ? '<input data-kc="' + esc(k) + '" data-campo="os" list="pp-oss" value="' + esc(/antigo/i.test(d.os || '') ? '' : (d.os || '')) + '" placeholder="' + (d.tipo === 'padrao' ? 'vazio = todas as OS' : 'escolha a OS') + '" style="width:130px' + (d.tipo === 'art' && (!d.os || /antigo/i.test(d.os)) ? ';border-color:var(--warn,#f59e0b)' : '') + '" title="OS em que aparece no portal">' : esc(d.os || '')) + '</td><td>' + selTipo('data-k="' + esc(k) + '"', atual(d)) + '</td><td style="white-space:nowrap">' +
+              d.tipo === 'art' || d.tipo === 'padrao' ? '<input data-kc="' + esc(k) + '" data-campo="os" list="pp-oss" value="' + esc(/antigo/i.test(d.os || '') ? '' : (d.os || '')) + '" placeholder="' + (d.tipo === 'padrao' ? 'vazio = todas as OS' : 'escolha a OS') + '" style="width:130px' + (d.tipo === 'art' && (!d.os || /antigo/i.test(d.os)) ? ';border-color:var(--warn,#f59e0b)' : '') + '" title="OS em que aparece no portal"><br>' + selServico('data-kc="' + esc(k) + '" data-campo="servico" title="Serviço do portal em que aparece"', d.servico != null ? d.servico : servicoPadraoDoc(d.tipo, d.padraoDe)) : esc(d.os || '')) + '</td><td>' + selTipo('data-k="' + esc(k) + '"', atual(d)) + '</td><td style="white-space:nowrap">' +
             ((d.tipo || 'nr13') === 'calibracao' ? '<input data-kc="' + esc(k) + '" data-campo="numero" value="' + esc(d.numero || '') + '" placeholder="Nº" style="width:70px"> ' +
               '<input type="date" data-kc="' + esc(k) + '" data-campo="dataInspecao" value="' + esc(dataVenc(d.dataInspecao)) + '" title="Calibrado em"> ' +
               '<input type="date" data-kc="' + esc(k) + '" data-campo="validade" value="' + esc(dataVenc(d.validade)) + '" title="Prazo de notificação do cliente (vencimento no portal)"' + (d.validade || d.semValidade ? '' : ' style="border-color:var(--warn,#f59e0b)"') + '>' :
