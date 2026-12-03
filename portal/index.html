@@ -850,7 +850,8 @@
       if (x.servico && PAGINA && !servicoDoDoc(x, PAGINA)) return false;
       // padrão enviado sem OS aparece em todas as OS do cliente
       var semOs = !x.os || /antigo/i.test(x.os);
-      return !semOs ? x.os === cod : tipo !== 'art';
+      // sem OS (ou "Documentos antigos"): aparece em todas as OS do serviço — vale também para a ART
+      return !semOs ? String(x.os).trim().toUpperCase() === String(cod).trim().toUpperCase() : true;
     });
   }
   function docsTodos() {
