@@ -286,7 +286,10 @@
   .bicones { display: inline-flex; gap: 6px; align-items: center; }
   .selo-ass { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--ok, #34d399); white-space: nowrap; cursor: help; } .bicone { height: 36px; padding: 0 12px; gap: 6px; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; } .bicone:hover { color: var(--texto); border-color: var(--amb); }
   .tagolho:hover, .bicone:hover { color: var(--amb-t); border-color: var(--amb-b); }
-  .osacoes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--linha); padding-top: 10px; }
+  .osacoes { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; border-top: 1px solid var(--linha); padding-top: 10px; }
+  .os-extra { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 6px 4px 12px; border: 1px solid var(--linha); border-radius: 10px; }
+  .os-extra > b { font-size: 13px; }
+  .os-extra-nome { font-size: 12px; }
   .relcta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; border-color: var(--amb-b); }
   .rodape { color: var(--muted); font-size: 12px; text-align: center; padding: 8px 0 0; }
   .carregando { text-align: center; color: var(--muted); padding: 18vh 16px; }
@@ -682,7 +685,7 @@
   }
 
   // ---------- Meus relatórios: ver, marcar e baixar (como o portal da termografia) ----------
-  var PASTAS_DOC = { nr13: ['NR-13', 'c-azul', 'NR-13'], calibracao: ['Calibração', 'c-ok', 'Calibracao'], termografia: ['Termografia', 'c-warn', 'Termografia'], spda: ['SPDA', 'c-azul', 'SPDA'], desenquadramento: ['NR-13 não obrigatório', 'c-azul', 'NR-13-nao-obrigatorio'] };
+  var PASTAS_DOC = { art: ['ART', 'c-azul', 'ART'], padrao: ['Certificados dos padrões', 'c-azul', 'Certificados-dos-padroes'], nr13: ['NR-13', 'c-azul', 'NR-13'], calibracao: ['Calibração', 'c-ok', 'Calibracao'], termografia: ['Termografia', 'c-warn', 'Termografia'], spda: ['SPDA', 'c-azul', 'SPDA'], desenquadramento: ['NR-13 não obrigatório', 'c-azul', 'NR-13-nao-obrigatorio'] };
   function temDocumentos() { return Object.keys(estado.laudos || {}).length > 0; }
   // O cliente só vê o que a IDEALLE enviou pelo botão "Enviar ao portal do cliente" de cada sistema
   // (relatórios NR-13, certificados de calibração e laudos de termografia). O resumo que o Cronos publica
@@ -811,11 +814,16 @@
     if (!x.dataInspecao) x.dataInspecao = c.data || '';
     if (!x.validade) x.validade = c.validade || '';
   }
-  function todosDocs() {
+  // ART e certificados dos padrões são documentos da OS (botões no rodapé da OS), fora das listas de laudos
+  var EXTRAS_OS = { art: 'ART', padrao: 'Certificados dos padrões' };
+  function todosDocs() { return docsTodos().filter(function (x) { return !EXTRAS_OS[x.tipo]; }); }
+  // ART / padrões da OS (o certificado de padrão sem OS vale para todas)
+  function extrasDaOs(cod, tipo) { return docsTodos().filter(function (x) { return x.tipo === tipo && (!x.os || x.os === cod); }); }
+  function docsTodos() {
     var l = estado.laudos || {};
     return Object.keys(l).map(function (k) {
       var x = Object.assign({ chave: k, tipo: l[k].tipo || 'nr13' }, l[k]);
-      if (!x.tag && x.tipo !== 'termografia' && x.tipo !== 'spda') x.tag = tagDoNome(x.arquivo) || tagDoNome(x.equipamento);
+      if (!x.tag && x.tipo !== 'termografia' && x.tipo !== 'spda' && !EXTRAS_OS[x.tipo]) x.tag = tagDoNome(x.arquivo) || tagDoNome(x.equipamento);
       if (x.tipo === 'calibracao') completarCertificado(x);
       return x;
     })
@@ -1038,6 +1046,10 @@
         det +
         '<div class="osacoes">' +
         (termo ? '<a class="btn sec peq" href="' + esc(termo.link + (termo.link.indexOf('?') < 0 ? '?' : '&') + 'de=portal') + '">Ver laudos de termografia (' + (termo.qtd || 0) + ')</a>' : '') +
+        ['art', 'padrao'].map(function (t) {
+          var l = extrasDaOs(o.codigo, t); if (!l.length) return '';
+          return '<div class="os-extra"><b>' + EXTRAS_OS[t] + '</b>' + l.map(function (x) { return (l.length > 1 ? '<span class="sub os-extra-nome">' + esc(String(x.arquivo || '').replace(/\.pdf$/i, '')) + '</span>' : '') + botoesIcone(x); }).join('') + '</div>';
+        }).join('') +
         (pdfsOs.length ? '<button type="button" class="btn sec peq" data-zipos="' + esc(o.codigo) + '">' + iconeBaixar() + '&nbsp;Baixar documentos da OS (ZIP)</button>' : '') +
         (!pdfsOs.length && !termo ? '<span class="sub">Documentos ainda não liberados pela IDEALLE.</span>' : '') +
         '</div></div>';
@@ -1091,7 +1103,7 @@
     });
     var zt = $('r-zip-todos'); if (zt) zt.onclick = function () { baixarZip(docsPdf, this); };
     tela.querySelectorAll('#rel-os [data-zipos]').forEach(function (b) {
-      b.onclick = function () { var cod = b.dataset.zipos; baixarZip(docsPdf.filter(function (x) { return x.os === cod; }), b); };
+      b.onclick = function () { var cod = b.dataset.zipos; baixarZip(docsPdf.filter(function (x) { return x.os === cod; }).concat(extrasDaOs(cod, 'art'), extrasDaOs(cod, 'padrao')), b); };
     });
     var alvo = irPara && $('rel-' + irPara);
     if (alvo) alvo.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0);
