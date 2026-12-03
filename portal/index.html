@@ -557,7 +557,7 @@
     return '<section><div class="tit-sec"><h2>ART e certificados dos padrões</h2></div><div class="card" style="display:flex;flex-direction:column;gap:10px">' +
       Object.keys(porServ).map(function (k) {
         return '<div><b>' + esc(nomeServ[k] || k) + '</b><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">' + porServ[k].map(function (x) {
-          var rot = x.tipo === 'art' ? 'ART' : x.padraoDe === 'espessura' ? 'Padrão ME' : 'Padrão';
+          var rot = x.tipo === 'art' ? 'ART' : x.padraoDe === 'espessura' ? 'Padrão (Medidor de Espessura)' : 'Padrão';
           return '<div class="os-extra"><b>' + rot + (x.os && !/antigo/i.test(x.os) ? ' · ' + esc(x.os) : '') + '</b>' + botoesIcone(x) + '</div>';
         }).join('') + '</div></div>';
       }).join('') + '</div></section>';
@@ -838,7 +838,7 @@
     if (!x.validade) x.validade = c.validade || '';
   }
   // ART e certificados dos padrões são documentos da OS (botões no rodapé da OS), fora das listas de laudos
-  var EXTRAS_OS = { art: 'ART', padrao: 'Padrão da calibração (PSV e PI)', padraoesp: 'Padrão ME' };
+  var EXTRAS_OS = { art: 'ART', padrao: 'Padrão da calibração (PSV e PI)', padraoesp: 'Padrão (Medidor de Espessura)' };
   function todosDocs() { return docsTodos().filter(function (x) { return !EXTRAS_OS[x.tipo]; }); }
   // ART / padrões da OS (o certificado de padrão sem OS vale para todas)
   // padrão da calibração e o de espessura: o mesmo tipo 'padrao', separados por padraoDe; sem OS valem para as OS do serviço
