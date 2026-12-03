@@ -815,17 +815,16 @@
     if (!x.validade) x.validade = c.validade || '';
   }
   // ART e certificados dos padrões são documentos da OS (botões no rodapé da OS), fora das listas de laudos
-  var EXTRAS_OS = { art: 'ART', padrao: 'Padrão da calibração (válvula e manômetro)', padraoesp: 'Padrão da medição de espessura' };
+  var EXTRAS_OS = { art: 'ART', padrao: 'Padrão da calibração (PSV e PI)', padraoesp: 'Padrão do medidor de espessura (ME)' };
   function todosDocs() { return docsTodos().filter(function (x) { return !EXTRAS_OS[x.tipo]; }); }
   // ART / padrões da OS (o certificado de padrão sem OS vale para todas)
   // padrão da calibração e o de espessura: o mesmo tipo 'padrao', separados por padraoDe; sem OS valem para as OS do serviço
   function extrasDaOs(cod, tipo) {
-    var tem = function (t) { return todosDocs().some(function (y) { return y.os === cod && y.tipo === t; }); };
     return docsTodos().filter(function (x) {
       var tx = x.tipo === 'padrao' && x.padraoDe === 'espessura' ? 'padraoesp' : x.tipo;
       if (tx !== tipo) return false;
-      if (x.os) return x.os === cod;
-      return tipo === 'padraoesp' ? tem('nr13') : tipo === 'padrao' ? tem('calibracao') : false;
+      // padrão enviado sem OS aparece em todas as OS do cliente
+      return x.os ? x.os === cod : tipo !== 'art';
     });
   }
   function docsTodos() {
