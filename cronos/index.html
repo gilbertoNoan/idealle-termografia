@@ -1149,7 +1149,8 @@
       '<p class="muted" style="margin-top:0"><b>Assinados no token:</b> escolha a pasta assinada pelos .bat (ZIP do NR-13 ou dos Certificados). O PDF assinado vai sem nenhuma alteração e substitui a cópia para consulta da mesma TAG e OS que já estava no portal.</p>' +
       '<p class="muted" style="margin-top:0"><b>Antigos (sem assinatura):</b> relatórios NR-13 e certificados feitos antes dos sistemas vão como cópia para consulta (faixa no rodapé). Baixe a pasta do Google Drive e escolha os arquivos ou a pasta inteira.</p>' +
       '<div class="grid"><div><label>Tipo (quando o nome não diz)</label><select id="pp-tipo"><option value="nr13">Relatórios NR-13</option><option value="tub">Relatórios de tubulação</option><option value="desenq">NR-13 não obrigatório (descaracterização)</option><option value="art">ART da OS</option><option value="padrao">Certificado do padrão da calibração (PSV e PI)</option><option value="padraoesp">Certificado do padrão ME</option><option value="calibracao">Certificados de calibração</option></select></div>' +
-      '<div><label>OS (para todos os que não tiverem no nome)</label><input id="pp-os" placeholder="ex.: ID-0123/2025"></div>' +
+      '<div><label>OS (para todos os que não tiverem no nome)</label><input id="pp-os" list="pp-oss" placeholder="clique e escolha a OS do cliente"></div>' +
+      '<datalist id="pp-oss">' + cache.ordens.filter(function (o) { return o.empresaId === empId; }).map(codOS).filter(Boolean).filter(function (o, i, a) { return a.indexOf(o) === i; }).sort().reverse().map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist>' +
       '<div><label>Data da inspeção/calibração (quando não estiver no nome)</label><input id="pp-data" type="date"></div>' +
       '<div><label>Validade da calibração (só certificados)</label><input id="pp-val" type="date">' +
       '<label style="display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:400;cursor:pointer"><input type="checkbox" id="pp-semval" style="width:auto"> Sem validade (ex.: descaracterização)</label></div></div>' +
@@ -1178,7 +1179,7 @@
             '<td style="white-space:nowrap">' + (x.assinantes ? '<span style="color:var(--ok,#4ade80);font-weight:700" title="' + esc(x.assinantes.join(', ')) + '">✓ ' + esc(x.assinantes.length ? x.assinantes.map(function (n) { return n.split(' ')[0]; }).join(' e ') : 'assinado') + '</span>' + (x.chavePortal ? '<br><span class="muted">substitui a do portal</span>' : '') : '<span class="muted">sem (consulta)</span>') + '</td>' +
             '<td>' + selTipo('data-i="' + i + '" data-c="tipo"', x.tipo === 'calibracao' ? (x.psv ? 'psv' : 'pi') : x.tipo === 'desenquadramento' ? 'desenq' : x.tipo === 'art' ? 'art' : x.tipo === 'padrao' ? (x.padraoDe === 'espessura' ? 'padraoesp' : 'padrao') : x.tub ? 'tub' : 'nr13') + (x.tipoAuto ? '' : '<br><span class="muted" style="font-size:12px">pelo tipo acima</span>') + '</td>' +
             '<td><input data-i="' + i + '" data-c="tag" value="' + esc(x.tag) + '" style="width:110px"></td>' +
-            '<td><input data-i="' + i + '" data-c="os" value="' + esc(x.os) + '" placeholder="da caixa acima" style="width:120px"></td>' +
+            '<td><input data-i="' + i + '" data-c="os" list="pp-oss" value="' + esc(x.os) + '" placeholder="' + (x.tipo === 'padrao' ? 'vazio = todas as OS' : 'da caixa acima') + '" style="width:130px"></td>' +
             '<td><input data-i="' + i + '" data-c="data" type="date" value="' + esc(x.data) + '"></td>' +
             '<td style="white-space:nowrap">' + (x.tipo === 'art' || x.tipo === 'padrao' ? '<span class="muted" style="font-size:12px">' + (x.tipo === 'art' ? 'ART' : x.padraoDe === 'espessura' ? 'padrão ME' : 'padrão da calibração (PSV e PI)') + ' · aparece no rodapé da OS no portal' + (x.tipo === 'padrao' ? ' (sem OS: em todas as OS)' : '') + '</span>' : x.tipo === 'desenquadramento' ? '<span class="muted" style="font-size:12px">laudo de desenquadramento · sem validade</span>' : x.semVal ? '<span class="muted" style="font-size:12px">sem validade</span>' + (x.tipo === 'calibracao' ? ' <input data-i="' + i + '" data-c="numero" value="' + esc(x.numero || '') + '" placeholder="Nº" style="width:110px">' : '') : x.tipo === 'calibracao' ? '<input data-i="' + i + '" data-c="numero" value="' + esc(x.numero || '') + '" placeholder="Nº" style="width:110px"> <input data-i="' + i + '" data-c="validade" type="date" value="' + esc(x.validade || '') + '" title="Validade">' :
               (function () { var j = camposNr13(x.doJson), pr = x.proxima || [j.proxExterno, j.proxInterno, j.proximaInspecao].filter(Boolean).sort()[0] || '';
@@ -1326,6 +1327,12 @@
         toast('Escolha os PDFs ou o ZIP antes de enviar.'); return;
       }
       var osPadrao = $('pp-os').value.trim().toUpperCase(), dataPadrao = $('pp-data').value, val = $('pp-val').value;
+      // a ART aparece na OS dela no portal: sem OS não tem onde mostrar
+      var artSemOs = lista.filter(function (x) { return x.tipo === 'art' && !x.os && !osPadrao; });
+      if (artSemOs.length) {
+        $('pp-status').innerHTML = '<span style="color:var(--bad,#f87171);font-weight:700">Escolha a OS da ART (campo OS acima ou na linha do arquivo): ' + esc(artSemOs.map(function (x) { return x.arquivo; }).join(', ')) + '</span>';
+        toast('Escolha a OS da ART.'); return;
+      }
       var b = this; b.disabled = true; var ok = 0, falhas = [], tiposEnviados = {};
       var indice = (await banco.ler('portal_laudos', empId).catch(function () { return null; })) || {}, antigos = indice.laudos || {};
       for (var i = 0; i < lista.length; i++) {
@@ -1345,7 +1352,8 @@
           // o tipo da linha (pelo nome ou escolhido) vale mais que o do documento que estava no portal (que podia ter entrado errado)
           var tipoX = existente && !x.tipoAuto ? (existente.tipo || 'nr13') : x.tipo;
           tiposEnviados[tipoX] = true;
-          var meta = { tipo: tipoX, tag: String(x.tag || '').toUpperCase(), os: x.os ? x.os.toUpperCase() : (osPadrao || 'Documentos antigos'), arquivo: x.arquivo,
+          var osX = x.os ? x.os.toUpperCase() : osPadrao;
+          var meta = { tipo: tipoX, tag: String(x.tag || '').toUpperCase(), os: osX || (tipoX === 'padrao' ? '' : 'Documentos antigos'), arquivo: x.arquivo,
             dataInspecao: x.data || dataPadrao || '', versao: versao, partes: partes, tamanho: bytes.length, publicadoEm: agora(), antigo: true,
             equipamento: tipoX === 'calibracao' ? (x.psv ? 'Válvula de segurança' : 'Manômetro') : x.arquivo.replace(/\.pdf$/i, '') };
           var semVal = x.semVal || tipoX === 'desenquadramento' || tipoX === 'art' || tipoX === 'padrao';
@@ -1419,7 +1427,8 @@
         '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0"><button class="btn perigo peq" id="pp-rem-marcados" disabled>Remover marcados</button><button class="btn perigo peq" id="pp-rem-todos">Remover todos (' + ks.length + ')</button><span class="muted" style="font-size:13px">marque as caixas para escolher quais</span></div>' +
         '<div style="max-height:260px;overflow:auto"><table><thead><tr><th style="width:28px"><input type="checkbox" id="pp-marcar-todos" title="Marcar todos"></th><th>Arquivo</th><th>TAG</th><th>OS</th><th>Tipo</th><th>Nº / calibrado em / prazo de notificação · NR-13: inspeção / próxima inspeção</th><th></th></tr></thead><tbody>' +
         ks.map(function (k) { var d = indicePortal[k];
-          return '<tr><td><input type="checkbox" data-marcar="' + esc(k) + '"></td><td style="max-width:260px;word-break:break-all">' + esc(d.arquivo || d.equipamento || k) + '</td><td>' + esc(d.tag || '') + '</td><td>' + ((d.tipo || 'nr13') === 'nr13' && d.tag ? '<input data-kt="' + esc(k) + '" data-campo="os" value="' + esc(d.os || '') + '" placeholder="ID-0000/2026" style="width:110px" title="OS (vale para todos os documentos desta TAG)">' : esc(d.os || '')) + '</td><td>' + selTipo('data-k="' + esc(k) + '"', atual(d)) + '</td><td style="white-space:nowrap">' +
+          return '<tr><td><input type="checkbox" data-marcar="' + esc(k) + '"></td><td style="max-width:260px;word-break:break-all">' + esc(d.arquivo || d.equipamento || k) + '</td><td>' + esc(d.tag || '') + '</td><td>' + ((d.tipo || 'nr13') === 'nr13' && d.tag ? '<input data-kt="' + esc(k) + '" data-campo="os" value="' + esc(d.os || '') + '" placeholder="ID-0000/2026" style="width:110px" title="OS (vale para todos os documentos desta TAG)">' :
+              d.tipo === 'art' || d.tipo === 'padrao' ? '<input data-kc="' + esc(k) + '" data-campo="os" list="pp-oss" value="' + esc(/antigo/i.test(d.os || '') ? '' : (d.os || '')) + '" placeholder="' + (d.tipo === 'padrao' ? 'vazio = todas as OS' : 'escolha a OS') + '" style="width:130px' + (d.tipo === 'art' && (!d.os || /antigo/i.test(d.os)) ? ';border-color:var(--warn,#f59e0b)' : '') + '" title="OS em que aparece no portal">' : esc(d.os || '')) + '</td><td>' + selTipo('data-k="' + esc(k) + '"', atual(d)) + '</td><td style="white-space:nowrap">' +
             ((d.tipo || 'nr13') === 'calibracao' ? '<input data-kc="' + esc(k) + '" data-campo="numero" value="' + esc(d.numero || '') + '" placeholder="Nº" style="width:70px"> ' +
               '<input type="date" data-kc="' + esc(k) + '" data-campo="dataInspecao" value="' + esc(dataVenc(d.dataInspecao)) + '" title="Calibrado em"> ' +
               '<input type="date" data-kc="' + esc(k) + '" data-campo="validade" value="' + esc(dataVenc(d.validade)) + '" title="Prazo de notificação do cliente (vencimento no portal)"' + (d.validade || d.semValidade ? '' : ' style="border-color:var(--warn,#f59e0b)"') + '>' :
@@ -1469,7 +1478,7 @@
         };
       });
       $('pp-noportal').querySelectorAll('[data-kc]').forEach(function (el) {
-        el.onchange = function () { var k = el.dataset.kc, n = Object.assign({}, indicePortal[k]); n[el.dataset.campo] = el.value.trim(); var o = {}; o[k] = n; gravarCampos(o); };
+        el.onchange = function () { var k = el.dataset.kc, n = Object.assign({}, indicePortal[k]); n[el.dataset.campo] = el.dataset.campo === 'os' ? el.value.trim().toUpperCase() : el.value.trim(); var o = {}; o[k] = n; gravarCampos(o); };
       });
       if ($('pp-datas')) $('pp-datas').onclick = function () {
         this.disabled = true; var o = {};
