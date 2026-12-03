@@ -681,7 +681,6 @@
       var semPar = vv.length - par[0][1] - par[1][1] - par[2][1]; if (semPar) par.push(['Sem parecer', semPar, COR.cinza]);
       var pz = [['Em dia', conta(vv, 'situacao', 'emdia'), COR.ok], ['Vence em 90 dias', conta(vv, 'situacao', 'vencendo'), COR.warn], ['Vencido', conta(vv, 'situacao', 'vencido'), COR.bad]];
       cards.push('<div class="cond ativo" data-ir="nr13" tabindex="0" role="button" title="Abrir os relatórios NR-13" style="cursor:pointer"><div class="cond-top"><span class="nome">NR-13</span><span class="cond-num"><b>' + vv.length + '</b> equipamento(s)</span></div>' +
-        '<span class="cond-rot">Condição (parecer do laudo)</span>' + barra(par) + legenda(par) +
         '<span class="cond-rot">Prazo da próxima inspeção</span>' + barra(pz) + legenda(pz) + '<span style="font-size:13px;font-weight:600;color:var(--amb-t);margin-top:4px">Ver relatórios NR-13 ›</span></div>');
     }
     if (sv.calibracao) {
