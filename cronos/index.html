@@ -1168,7 +1168,11 @@
     function desenhar() {
       if (!lista.length) { $('pp-lista').innerHTML = 'Nenhum arquivo escolhido.'; $('pp-enviar').disabled = false; return; }
       var padrao = $('pp-tipo').value;
-      lista.forEach(function (x) { x.tipo = x.tipoAuto || (padrao === 'tub' ? 'nr13' : padrao === 'desenq' ? 'desenquadramento' : padrao === 'padraoesp' ? 'padrao' : padrao);
+      // ART e padrões escolhidos no Tipo acima valem mais que o tipo adivinhado pelo nome
+      // (um certificado de padrão chamado "Certificado de calibração ..." ia como certificado de calibração)
+      var especial = padrao === 'art' || padrao === 'padrao' || padrao === 'padraoesp';
+      lista.forEach(function (x) { var doTopo = padrao === 'tub' ? 'nr13' : padrao === 'desenq' ? 'desenquadramento' : padrao === 'padraoesp' ? 'padrao' : padrao;
+        x.tipo = x.tipoLinha ? x.tipoAuto : especial ? doTopo : (x.tipoAuto || doTopo);
         // padrão: da calibração (válvula e manômetro, o mesmo certificado) ou da medição de espessura (ultrassom)
         if (x.tipo === 'padrao' && !x.padraoEscolhido) x.padraoDe = /ultrass|espessur|usm|medidor|(^|[^a-z])me([^a-z]|$)/i.test((x.pasta || '') + ' ' + (x.arquivo || '')) || padrao === 'padraoesp' ? 'espessura' : 'calibracao';
         // tubulação = relatório NR-13 de linha; escolhido na linha ou pelo tipo acima
@@ -1193,7 +1197,7 @@
       $('pp-lista').querySelectorAll('[data-c]').forEach(function (el) {
         el.onchange = function () {
           var x = lista[+el.dataset.i], c = el.dataset.c;
-          if (c === 'tipo') { x.tipoAuto = el.value === 'nr13' || el.value === 'tub' ? 'nr13' : el.value === 'desenq' ? 'desenquadramento' : el.value === 'art' ? 'art' : el.value === 'padrao' || el.value === 'padraoesp' ? 'padrao' : 'calibracao';
+          if (c === 'tipo') { x.tipoLinha = true; x.tipoAuto = el.value === 'nr13' || el.value === 'tub' ? 'nr13' : el.value === 'desenq' ? 'desenquadramento' : el.value === 'art' ? 'art' : el.value === 'padrao' || el.value === 'padraoesp' ? 'padrao' : 'calibracao';
           if (x.tipoAuto === 'padrao') { x.padraoEscolhido = true; x.padraoDe = el.value === 'padraoesp' ? 'espessura' : 'calibracao'; } x.tubEscolhido = el.value === 'tub'; x.psv = el.value === 'psv'; desenhar(); return; }
           x[c] = el.value.trim();
         };
