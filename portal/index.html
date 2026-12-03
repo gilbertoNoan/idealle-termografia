@@ -815,7 +815,7 @@
     if (!x.validade) x.validade = c.validade || '';
   }
   // ART e certificados dos padrões são documentos da OS (botões no rodapé da OS), fora das listas de laudos
-  var EXTRAS_OS = { art: 'ART', padrao: 'Padrão da calibração (PSV e PI)', padraoesp: 'Padrão do medidor de espessura (ME)' };
+  var EXTRAS_OS = { art: 'ART', padrao: 'Padrão da calibração (PSV e PI)', padraoesp: 'Padrão ME' };
   function todosDocs() { return docsTodos().filter(function (x) { return !EXTRAS_OS[x.tipo]; }); }
   // ART / padrões da OS (o certificado de padrão sem OS vale para todas)
   // padrão da calibração e o de espessura: o mesmo tipo 'padrao', separados por padraoDe; sem OS valem para as OS do serviço
