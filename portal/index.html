@@ -858,6 +858,8 @@
     var l = estado.laudos || {};
     return Object.keys(l).map(function (k) {
       var x = Object.assign({ chave: k, tipo: l[k].tipo || 'nr13' }, l[k]);
+      // ART que entrou como NR-13 (sem TAG, arquivo "ART...") é tratada como ART
+      if (x.tipo === 'nr13' && !l[k].tag && /^art([\s_-]|\d)/i.test(String(x.arquivo || ''))) x.tipo = 'art';
       if (!x.tag && x.tipo !== 'termografia' && x.tipo !== 'spda' && !EXTRAS_OS[x.tipo]) x.tag = tagDoNome(x.arquivo) || tagDoNome(x.equipamento);
       if (x.tipo === 'calibracao') completarCertificado(x);
       return x;
