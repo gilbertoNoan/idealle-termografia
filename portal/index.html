@@ -824,7 +824,8 @@
       var tx = x.tipo === 'padrao' && x.padraoDe === 'espessura' ? 'padraoesp' : x.tipo;
       if (tx !== tipo) return false;
       // padrão enviado sem OS aparece em todas as OS do cliente
-      return x.os ? x.os === cod : tipo !== 'art';
+      var semOs = !x.os || /antigo/i.test(x.os);
+      return !semOs ? x.os === cod : tipo !== 'art';
     });
   }
   function docsTodos() {
