@@ -541,12 +541,19 @@
   }
 
   // ART e certificados dos padrões dos serviços que não têm página de OS aqui (termografia, obra, NR-10…)
+  // ART / padrão vale para o serviço escolhido no envio ou para todos os da área (grupo)
+  var GRUPOS_SERVICO = { 'g:mecanica': ['nr13', 'tubulacao', 'desenquadramento', 'linhavida', 'calibracao'], 'g:eletrica': ['termografia', 'spda', 'nr10'] };
+  function servicoDoDoc(x, serv) { return !x.servico || x.servico === serv || (GRUPOS_SERVICO[x.servico] || []).indexOf(serv) >= 0; }
   function secaoExtrasServicos() {
     var comPagina = { nr13: 1, tubulacao: 1, desenquadramento: 1, calibracao: 1, spda: 1 };
-    var l = docsTodos().filter(function (x) { return EXTRAS_OS[x.tipo] && x.servico && !comPagina[x.servico]; });
-    if (!l.length) return '';
     var nomeServ = {}; SERVICOS.forEach(function (s) { nomeServ[s[0]] = s[1]; });
-    var porServ = {}; l.forEach(function (x) { (porServ[x.servico] = porServ[x.servico] || []).push(x); });
+    // cada documento vai para os serviços dele que não têm página de OS (grupo = todos os serviços da área)
+    var porServ = {};
+    docsTodos().forEach(function (x) {
+      if (!EXTRAS_OS[x.tipo] || !x.servico) return;
+      SERVICOS.forEach(function (s) { if (!comPagina[s[0]] && servicoDoDoc(x, s[0])) (porServ[s[0]] = porServ[s[0]] || []).push(x); });
+    });
+    if (!Object.keys(porServ).length) return '';
     return '<section><div class="tit-sec"><h2>ART e certificados dos padrões</h2></div><div class="card" style="display:flex;flex-direction:column;gap:10px">' +
       Object.keys(porServ).map(function (k) {
         return '<div><b>' + esc(nomeServ[k] || k) + '</b><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">' + porServ[k].map(function (x) {
@@ -840,7 +847,7 @@
       var tx = x.tipo === 'padrao' && x.padraoDe === 'espessura' ? 'padraoesp' : x.tipo;
       if (tx !== tipo) return false;
       // cada sistema tem o seu padrão / ART: só aparece na página do serviço escolhido no envio (sem serviço: em todas)
-      if (x.servico && PAGINA && x.servico !== PAGINA) return false;
+      if (x.servico && PAGINA && !servicoDoDoc(x, PAGINA)) return false;
       // padrão enviado sem OS aparece em todas as OS do cliente
       var semOs = !x.os || /antigo/i.test(x.os);
       return !semOs ? x.os === cod : tipo !== 'art';
