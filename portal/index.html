@@ -815,10 +815,19 @@
     if (!x.validade) x.validade = c.validade || '';
   }
   // ART e certificados dos padrões são documentos da OS (botões no rodapé da OS), fora das listas de laudos
-  var EXTRAS_OS = { art: 'ART', padrao: 'Certificados dos padrões' };
+  var EXTRAS_OS = { art: 'ART', padrao: 'Padrão da calibração (válvula e manômetro)', padraoesp: 'Padrão da medição de espessura' };
   function todosDocs() { return docsTodos().filter(function (x) { return !EXTRAS_OS[x.tipo]; }); }
   // ART / padrões da OS (o certificado de padrão sem OS vale para todas)
-  function extrasDaOs(cod, tipo) { return docsTodos().filter(function (x) { return x.tipo === tipo && (!x.os || x.os === cod); }); }
+  // padrão da calibração e o de espessura: o mesmo tipo 'padrao', separados por padraoDe; sem OS valem para as OS do serviço
+  function extrasDaOs(cod, tipo) {
+    var tem = function (t) { return todosDocs().some(function (y) { return y.os === cod && y.tipo === t; }); };
+    return docsTodos().filter(function (x) {
+      var tx = x.tipo === 'padrao' && x.padraoDe === 'espessura' ? 'padraoesp' : x.tipo;
+      if (tx !== tipo) return false;
+      if (x.os) return x.os === cod;
+      return tipo === 'padraoesp' ? tem('nr13') : tipo === 'padrao' ? tem('calibracao') : false;
+    });
+  }
   function docsTodos() {
     var l = estado.laudos || {};
     return Object.keys(l).map(function (k) {
@@ -1046,7 +1055,7 @@
         det +
         '<div class="osacoes">' +
         (termo ? '<a class="btn sec peq" href="' + esc(termo.link + (termo.link.indexOf('?') < 0 ? '?' : '&') + 'de=portal') + '">Ver laudos de termografia (' + (termo.qtd || 0) + ')</a>' : '') +
-        ['art', 'padrao'].map(function (t) {
+        ['art', 'padrao', 'padraoesp'].map(function (t) {
           var l = extrasDaOs(o.codigo, t); if (!l.length) return '';
           return '<div class="os-extra"><b>' + EXTRAS_OS[t] + '</b>' + l.map(function (x) { return (l.length > 1 ? '<span class="sub os-extra-nome">' + esc(String(x.arquivo || '').replace(/\.pdf$/i, '')) + '</span>' : '') + botoesIcone(x); }).join('') + '</div>';
         }).join('') +
@@ -1103,7 +1112,7 @@
     });
     var zt = $('r-zip-todos'); if (zt) zt.onclick = function () { baixarZip(docsPdf, this); };
     tela.querySelectorAll('#rel-os [data-zipos]').forEach(function (b) {
-      b.onclick = function () { var cod = b.dataset.zipos; baixarZip(docsPdf.filter(function (x) { return x.os === cod; }).concat(extrasDaOs(cod, 'art'), extrasDaOs(cod, 'padrao')), b); };
+      b.onclick = function () { var cod = b.dataset.zipos; baixarZip(docsPdf.filter(function (x) { return x.os === cod; }).concat(extrasDaOs(cod, 'art'), extrasDaOs(cod, 'padrao'), extrasDaOs(cod, 'padraoesp')), b); };
     });
     var alvo = irPara && $('rel-' + irPara);
     if (alvo) alvo.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0);
