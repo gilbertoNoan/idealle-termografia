@@ -540,6 +540,21 @@
       '<a class="btn" target="_blank" rel="noopener" href="' + esc(falar('Olá! Sou da ' + nomeEmpresa() + ' e quero renovar o contrato com a IDEALLE (vence em ' + data(ate) + ').')) + '">Renovar contrato</a></section>';
   }
 
+  // ART e certificados dos padrões dos serviços que não têm página de OS aqui (termografia, obra, NR-10…)
+  function secaoExtrasServicos() {
+    var comPagina = { nr13: 1, tubulacao: 1, desenquadramento: 1, calibracao: 1, spda: 1 };
+    var l = docsTodos().filter(function (x) { return EXTRAS_OS[x.tipo] && x.servico && !comPagina[x.servico]; });
+    if (!l.length) return '';
+    var nomeServ = {}; SERVICOS.forEach(function (s) { nomeServ[s[0]] = s[1]; });
+    var porServ = {}; l.forEach(function (x) { (porServ[x.servico] = porServ[x.servico] || []).push(x); });
+    return '<section><div class="tit-sec"><h2>ART e certificados dos padrões</h2></div><div class="card" style="display:flex;flex-direction:column;gap:10px">' +
+      Object.keys(porServ).map(function (k) {
+        return '<div><b>' + esc(nomeServ[k] || k) + '</b><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">' + porServ[k].map(function (x) {
+          var rot = x.tipo === 'art' ? 'ART' : x.padraoDe === 'espessura' ? 'Padrão ME' : 'Padrão';
+          return '<div class="os-extra"><b>' + rot + (x.os && !/antigo/i.test(x.os) ? ' · ' + esc(x.os) : '') + '</b>' + botoesIcone(x) + '</div>';
+        }).join('') + '</div></div>';
+      }).join('') + '</div></section>';
+  }
   function painel() {
     var d = estado.dados, c = d.contagem || {}, sv = d.servicos || {};
     var cards = SERVICOS.map(function (s) {
@@ -569,6 +584,7 @@
       faixaContrato() +
       secCondicoes() +
       '<section><div class="tit-sec"><h2>Seus serviços</h2><span class="sub">' + ativos + ' contratado(s) · ' + (SERVICOS.length - ativos) + ' disponível(is)</span></div><div class="servicos">' + cards + '</div></section>' +
+      secaoExtrasServicos() +
       '<p class="rodape">Dados atualizados em ' + data(d.atualizadoEm) + '. ' + (algumAssinado(todosDocs()) ? 'Os documentos com o selo "Assinado" têm assinatura digital ICP-Brasil (confira em validar.iti.gov.br).' : 'Os documentos assinados ficam com a IDEALLE e são enviados sob solicitação.') + ' IDEALLE Inspeções e Serviços · CREA-SP · ' + esc(contato.telefone) + '</p>';
     ligarBuscas();
     var br = $('b-relatorios'); if (br) br.onclick = function () { telaRelatorios(); };
@@ -823,6 +839,8 @@
     return docsTodos().filter(function (x) {
       var tx = x.tipo === 'padrao' && x.padraoDe === 'espessura' ? 'padraoesp' : x.tipo;
       if (tx !== tipo) return false;
+      // cada sistema tem o seu padrão / ART: só aparece na página do serviço escolhido no envio (sem serviço: em todas)
+      if (x.servico && PAGINA && x.servico !== PAGINA) return false;
       // padrão enviado sem OS aparece em todas as OS do cliente
       var semOs = !x.os || /antigo/i.test(x.os);
       return !semOs ? x.os === cod : tipo !== 'art';
