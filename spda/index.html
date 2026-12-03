@@ -496,6 +496,7 @@
     montarLateral();
     var p = new URLSearchParams(location.search);
     tela.laudoId = p.get('laudo') || ''; tela.pagina = tela.laudoId ? '' : (p.get('pg') || '');
+    if (tela.laudoId && p.get('aba')) tela.aba = p.get('aba');
     var osq = p.get('cronos_os') || p.get('os'); if (osq) tela.abrirOs = osq;
     window.addEventListener('popstate', function () { var q = new URLSearchParams(location.search); tela.laudoId = q.get('laudo') || ''; tela.pagina = tela.laudoId ? '' : (q.get('pg') || ''); render(); });
     function rede() { $('aviso-rede').style.display = navigator.onLine ? 'none' : 'block'; }
@@ -550,6 +551,7 @@
   function irPara(laudoId, aba) {
     var u = new URL(location.href); u.searchParams.delete('cronos_os'); u.searchParams.delete('os');
     if (laudoId) u.searchParams.set('laudo', laudoId); else u.searchParams.delete('laudo');
+    if (laudoId && aba) u.searchParams.set('aba', aba); else u.searchParams.delete('aba');
     u.searchParams.delete('pg'); tela.pagina = '';
     history.pushState({}, '', u.toString());
     tela.laudoId = laudoId; tela.aba = aba || 'checklist'; render(); window.scrollTo(0, 0);
@@ -1052,7 +1054,12 @@
     if ($('b-todas-rev')) $('b-todas-rev').onclick = function () { mudarTodas(l, 'revisao'); };
     if ($('b-todas-conc')) $('b-todas-conc').onclick = function () { mudarTodas(l, 'concluido'); };
     v.querySelectorAll('[data-pgeral]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); modalParecerGeral(l); }; });
-    v.querySelectorAll('[data-aba]').forEach(function (b) { b.onclick = function () { tela.aba = b.dataset.aba; render(); }; });
+    v.querySelectorAll('[data-aba]').forEach(function (b) { b.onclick = function () {
+      tela.aba = b.dataset.aba;
+      // a aba fica no endereço: o F5 volta para ela
+      try { var u = new URL(location.href); u.searchParams.set('aba', tela.aba); history.replaceState(history.state, '', u.toString()); } catch (e) {}
+      render();
+    }; });
     ({ checklist: abaChecklist, medicoes: abaMedicoes, fotos: abaFotos, dados: abaDados, docs: abaDocumentacao, conclusao: abaConclusao })[tela.aba]($('aba'), l, trava);
   }
 
