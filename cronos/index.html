@@ -1379,7 +1379,10 @@
           var partes = Math.ceil(b64.length / TAM_PARTE_PORTAL);
           for (var n = 0; n < partes; n++) await banco.gravar('portal_laudos_partes', chave + '__' + versao + '__' + n, { empresaId: empId, laudo: chave, parte: n, dados: b64.slice(n * TAM_PARTE_PORTAL, (n + 1) * TAM_PARTE_PORTAL) });
           // o tipo da linha (pelo nome ou escolhido) vale mais que o do documento que estava no portal (que podia ter entrado errado)
-          var tipoX = existente && !x.tipoAuto ? (existente.tipo || 'nr13') : x.tipo;
+          // ART / padrão / não obrigatório escolhidos valem sempre (uma ART assinada com o mesmo nome de um PDF já
+          // enviado como NR-13 continuava NR-13, na OS antiga, e não aparecia no portal)
+          var tipoForte = x.tipoAuto || x.tipoLinha || x.tipo === 'art' || x.tipo === 'padrao' || x.tipo === 'desenquadramento';
+          var tipoX = existente && !tipoForte ? (existente.tipo || 'nr13') : x.tipo;
           tiposEnviados[tipoX] = true;
           var osX = x.os ? x.os.toUpperCase() : osPadrao;
           var meta = { tipo: tipoX, tag: String(x.tag || '').toUpperCase(), os: osX || (tipoX === 'padrao' ? '' : 'Documentos antigos'), arquivo: x.arquivo,
@@ -1400,7 +1403,8 @@
             if (existente) {
               var novo = meta, mudouTipo = (existente.tipo || 'nr13') !== tipoX;
               meta = Object.assign({}, existente, { tipo: tipoX, versao: versao, partes: partes, tamanho: bytes.length, publicadoEm: agora(), arquivo: existente.arquivo || x.arquivo, assinado: meta.assinado },
-                mudouTipo ? { equipamento: meta.equipamento, tag: meta.tag || existente.tag } : {});
+                mudouTipo ? { equipamento: meta.equipamento, tag: meta.tag || existente.tag } : {},
+                tipoX === 'art' || tipoX === 'padrao' ? { os: novo.os, tag: '', servico: novo.servico, padraoDe: novo.padraoDe, semValidade: true, equipamento: novo.equipamento } : {});
               // dados conferidos (JSON ou digitados na linha) valem mais que os que estavam no portal
               ['numero', 'validade', 'fluido', 'faixa', 'modelo', 'pressaoAjuste', 'pressaoAbertura', 'pressaoFechamento'].forEach(function (c) { if (novo[c]) meta[c] = novo[c]; });
               if (x.doJson) { meta.tag = novo.tag || meta.tag; meta.os = novo.os; meta.equipamento = novo.equipamento; meta.dataInspecao = novo.dataInspecao || meta.dataInspecao; }
