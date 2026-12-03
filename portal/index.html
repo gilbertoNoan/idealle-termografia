@@ -982,6 +982,14 @@
       var itensCal = soCal ? pdfsOs.map(docCal).concat(certs.filter(function (c) { return c.os === o.codigo && !pdfsOs.some(function (x) { return x.tag === c.tag && (!c.numero || !x.numero || String(x.numero) === String(c.numero)); }); }).map(certCal)) : [];
       // Tudo de um mesmo equipamento junto: grupo por TAG, documentos na ordem da pasta do prontuário (TIPOS_DOC)
       var grupos = [], porTag = {};
+      // documento sem TAG (ex.: cálculo de PMTA enviado pelo Cronos) vai para a TAG da OS que aparece no nome do arquivo
+      var tagsOs = pdfsOs.map(function (x) { return x.tag; }).concat(vasos.filter(function (v) { return v.os === o.codigo; }).map(function (v) { return v.tag; })).filter(Boolean);
+      var so = function (t) { return String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+      pdfsOs.forEach(function (x) {
+        if (x.tag || x.tipo === 'spda' || x.tipo === 'desenquadramento') return;
+        var n = so(x.arquivo), achada = tagsOs.filter(function (t) { return so(t).length >= 3 && n.indexOf(so(t)) >= 0; }).sort(function (a, b) { return so(b).length - so(a).length; })[0];
+        if (achada) x.tag = achada;
+      });
       pdfsOs.forEach(function (x) {
         var k = x.tipo === 'spda' || x.tipo === 'desenquadramento' ? '~' + x.tipo + x.chave : (x.tag || '~sem');
         if (!porTag[k]) { porTag[k] = { tag: x.tipo === 'spda' || x.tipo === 'desenquadramento' ? '' : x.tag, docs: [] }; grupos.push(porTag[k]); }
