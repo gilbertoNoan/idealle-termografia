@@ -725,6 +725,7 @@
   var firebaseOk = typeof firebase !== 'undefined' && FIREBASE_CONFIG.apiKey.indexOf('COLE_AQUI') === -1;
 
   function iniciarApp(usuario) {
+    setTimeout(restaurarLocal, 0);
     $('tela-login').style.display = 'none';
     $('cabecalho').style.display = 'block';
     $('app').style.display = 'block';
@@ -1123,6 +1124,7 @@
     return '<select ' + attr + ' style="min-width:190px;width:auto"><option value="nr13"' + (v === 'nr13' ? ' selected' : '') + '>Relatório NR-13</option><option value="tub"' + (v === 'tub' ? ' selected' : '') + '>Relatório de tubulação</option><option value="desenq"' + (v === 'desenq' ? ' selected' : '') + '>NR-13 não obrigatório</option><option value="art"' + (v === 'art' ? ' selected' : '') + '>ART da OS</option><option value="padrao"' + (v === 'padrao' ? ' selected' : '') + '>Padrão da calibração (PSV e PI)</option><option value="padraoesp"' + (v === 'padraoesp' ? ' selected' : '') + '>Padrão ME</option><option value="pi"' + (v === 'pi' ? ' selected' : '') + '>Certificado · Manômetro</option><option value="psv"' + (v === 'psv' ? ' selected' : '') + '>Certificado · Válvula</option></select>';
   }
   function telaPdfsAntigos(empId) {
+    setTimeout(function () { guardarLocal({ m: 'pdfs', emp: empId }); }, 0);
     var emp = porId('empresas', empId) || {}, lista = [], dadosJson = null;
     var indicePortal = {};
     banco.ler('portal_laudos', empId).then(function (d) { indicePortal = (d && d.laudos) || {}; if (lista.length) desenhar(); desenharNoPortal(); }).catch(function () {});
@@ -1587,6 +1589,7 @@
   function gpBytes(b64) { var bin = atob(b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
 
   function telaGestaoPortal(empId) {
+    setTimeout(function () { guardarLocal({ m: 'gestao', emp: empId }); }, 0);
     var el = $('gp-tela');
     if (!el) { el = document.createElement('div'); el.id = 'gp-tela'; document.body.appendChild(el); }
     el.style.display = 'block'; document.body.style.overflow = 'hidden'; document.body.classList.add('gp-aberto');
@@ -1988,6 +1991,7 @@
     desenhar(); carregar();
   }
   function telaAcessoPortal(empId) {
+    setTimeout(function () { guardarLocal({ m: 'acesso', emp: empId }); }, 0);
     var c = porId('empresas', empId) || {}, ac = portalAcesso(empId) || {}, d = dadosPortal(empId);
     var ext = ac.servicosExtras || {};
     var us = cache.portal_usuarios.filter(function (u) { return u.empresaId === empId; });
@@ -2120,8 +2124,30 @@
 
   // ===================== NAVEGAÇÃO =====================
   var viewAtual = 'painel';
+  // ---- F5 na mesma tela: a aba, a aba do Finanças e a janela do portal aberta ficam no endereço ----
+  function guardarLocal(campos) {
+    try {
+      var u = new URL(location.href);
+      Object.keys(campos).forEach(function (k) { if (campos[k]) u.searchParams.set(k, campos[k]); else u.searchParams.delete(k); });
+      if (u.toString() !== location.href) history.replaceState(history.state, '', u.toString());
+    } catch (e) {}
+  }
+  var JANELAS_GUARDADAS = { pdfs: function (id) { telaPdfsAntigos(id); }, gestao: function (id) { telaGestaoPortal(id); }, acesso: function (id) { telaAcessoPortal(id); } };
+  function restaurarLocal() {
+    var q = new URLSearchParams(location.search), v = q.get('v'), aba = q.get('aba'), m = q.get('m'), emp = q.get('emp');
+    if (aba && typeof fin !== 'undefined') fin.aba = aba;
+    if (v && $('v-' + v)) mostrar(v);
+    if (m && emp && JANELAS_GUARDADAS[m]) {
+      var t0 = Date.now();
+      (function abrir() {
+        if (porId('empresas', emp)) { JANELAS_GUARDADAS[m](emp); return; }
+        if (Date.now() - t0 < 15000) setTimeout(abrir, 300); else guardarLocal({ m: '', emp: '' });
+      })();
+    }
+  }
   function mostrar(v) {
     viewAtual = v;
+    guardarLocal({ v: v === 'painel' ? '' : v, aba: v === 'financas' && typeof fin !== 'undefined' ? fin.aba : '' });
     document.querySelectorAll('.view').forEach(function (s) { s.classList.toggle('ativa', s.id === 'v-' + v); });
     document.querySelectorAll('#menu button').forEach(function (b) { b.classList.toggle('ativo', b.dataset.view === v); });
     if (v === 'financas') renderFinancas();
@@ -2148,7 +2174,7 @@
 
   // ===================== MODAL =====================
   function abrirModal(html) { $('modal').innerHTML = html; $('modal-fundo').classList.add('aberto'); var f = $('modal').querySelector('input,select,textarea'); if (f) f.focus(); }
-  function fecharModal() { $('modal-fundo').classList.remove('aberto'); $('modal').innerHTML = ''; }
+  function fecharModal() { $('modal-fundo').classList.remove('aberto'); $('modal').innerHTML = ''; guardarLocal({ m: '', emp: '' }); }
   // Formulário aberto (proposta, cliente, OS...) só fecha pelos botões: clicar fora ou Esc perdia o que foi digitado
   function modalComCampos() { return !!$('modal').querySelector('input:not([type=checkbox]):not([type=radio]), textarea'); }
   $('modal-fundo').addEventListener('click', function (e) { if (e.target.id === 'modal-fundo' && !modalComCampos()) fecharModal(); });
@@ -5565,7 +5591,7 @@
   // ---------- eventos ----------
   function acharMov(ref) { var p = ref.split(':'); return movimentos().find(function (x) { return x.fonte === p[0] && x.id === p[1]; }); }
   $('v-financas').addEventListener('click', function (e) {
-    var a = e.target.closest('[data-aba]'); if (a) { e.preventDefault(); fin.aba = a.dataset.aba; if (a.dataset.mesLista != null) { fin.mesLista = a.dataset.mesLista; fin.filtro = 'aberto'; } renderFinancas(); return; }
+    var a = e.target.closest('[data-aba]'); if (a) { e.preventDefault(); fin.aba = a.dataset.aba; guardarLocal({ aba: fin.aba }); if (a.dataset.mesLista != null) { fin.mesLista = a.dataset.mesLista; fin.filtro = 'aberto'; } renderFinancas(); return; }
     var ml = e.target.closest('[data-mes-rapido]'); if (ml) { fin.mesLista = ml.dataset.mesRapido; renderFinancas(); return; }
     var b = e.target.closest('button');
     if (b && b.dataset.baixa) { var x = acharMov(b.dataset.baixa); if (x) formBaixa(x); return; }
