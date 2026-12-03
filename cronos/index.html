@@ -1404,7 +1404,7 @@
               var novo = meta, mudouTipo = (existente.tipo || 'nr13') !== tipoX;
               meta = Object.assign({}, existente, { tipo: tipoX, versao: versao, partes: partes, tamanho: bytes.length, publicadoEm: agora(), arquivo: existente.arquivo || x.arquivo, assinado: meta.assinado },
                 mudouTipo ? { equipamento: meta.equipamento, tag: meta.tag || existente.tag } : {},
-                tipoX === 'art' || tipoX === 'padrao' ? { os: novo.os, tag: '', servico: novo.servico, padraoDe: novo.padraoDe, semValidade: true, equipamento: novo.equipamento } : {});
+                tipoX === 'art' || tipoX === 'padrao' ? { os: novo.os, tag: '', servico: novo.servico || '', padraoDe: novo.padraoDe || null, semValidade: true, equipamento: novo.equipamento } : {});
               // dados conferidos (JSON ou digitados na linha) valem mais que os que estavam no portal
               ['numero', 'validade', 'fluido', 'faixa', 'modelo', 'pressaoAjuste', 'pressaoAbertura', 'pressaoFechamento'].forEach(function (c) { if (novo[c]) meta[c] = novo[c]; });
               if (x.doJson) { meta.tag = novo.tag || meta.tag; meta.os = novo.os; meta.equipamento = novo.equipamento; meta.dataInspecao = novo.dataInspecao || meta.dataInspecao; }
@@ -1414,6 +1414,9 @@
           if (tipoX === 'nr13' && x.tub) { meta.tubulacao = true; tiposEnviados.tubulacao = true; }
           else if (tipoX === 'nr13' && x.tubEscolhido === false) meta.tubulacao = false;
           completarDaOs(empId, meta);
+          // o banco não aceita campo "undefined"
+          Object.keys(meta).forEach(function (c) { if (meta[c] === undefined) delete meta[c]; });
+          if (meta.tipo !== 'padrao') delete meta.padraoDe;
           var campos = { empresaId: empId, laudos: {} }; campos.laudos[chave] = meta;
           await banco.atualizar('portal_laudos', empId, campos);
           var velho = antigos[chave];
