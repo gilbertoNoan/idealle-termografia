@@ -1042,6 +1042,8 @@
     var b = String(nome || '').replace(/\.pdf$/i, '').replace(/_ASSTMP$/i, ''), m, resto = '';
     if ((m = b.match(/(?:^|[\s_-])TAG(?:[\s_]*-[\s_]*|[\s_]+)(.+)$/i))) resto = m[1];
     else if ((m = b.match(/^RO_(?:OS[-_ ]?)?IDE?-\d{3,4}[-_]\d{4}_(.+)$/i))) resto = m[1];
+    // cálculo do sistema de PMTA: "CALCULO PMTA -VAP-002_2026-12"
+    else if ((m = b.match(/PMTA[\s_-]+([A-Z]{1,8}[\s_-]?\d{1,6}[A-Z]?)(?:[_\s]+\d{4}[-_]\d{2})?\s*$/i))) resto = m[1];
     if (!resto) return '';
     resto = resto.replace(/[_\s]+\d{2}[._]\d{2}[._]\d{4}$/, '').trim().replace(/\s*-\s*/g, '-').replace(/[\s_]+/g, '-').toUpperCase();
     return /\d/.test(resto) && resto.length <= 30 ? resto : '';
