@@ -486,7 +486,7 @@
   }
   // ---------- Dados do cliente ----------
   async function carregar(u) {
-    $('quem').textContent = u.email; $('btn-sair').classList.remove('esconder');
+    $('quem').textContent = u.email || ''; $('btn-sair').classList.remove('esconder');
     tela.innerHTML = '<div class="carregando">Carregando seus equipamentos…</div>';
     try {
       var empId;
@@ -494,6 +494,14 @@
         empId = VER_COMO; faixaVerComo();
       } else {
         var us = await db.collection('portal_usuarios').doc(u.uid).get();
+        // entrada pelo link sem senha: liga este navegador (usuário anônimo) ao link da empresa
+        if (u.isAnonymous && LINK && (!us.exists || us.data().link !== LINK)) {
+          if (us.exists) { await auth.signOut(); return auth.signInAnonymously(); } // ligado a outro link: entra de novo
+          var lk = await db.collection('portal_links').doc(LINK).get();
+          if (!lk.exists || !lk.data().ativo) { esquecerLink(); await auth.signOut(); return telaEntrar('Este link de acesso não vale mais. Peça um novo à IDEALLE.'); }
+          await db.collection('portal_usuarios').doc(u.uid).set({ empresaId: lk.data().empresaId, link: LINK, criadoEm: new Date().toISOString() });
+          us = await db.collection('portal_usuarios').doc(u.uid).get();
+        }
         if (!us.exists) { await auth.signOut(); return telaEntrar('Esta conta não tem acesso ao Portal do Cliente.'); }
         empId = us.data().empresaId;
       }
@@ -1630,14 +1638,29 @@
 
   // ---------- Início ----------
   // No "Ver como cliente" o login é o do Cronos: Sair só fecha a visualização (não desloga o Cronos)
-  $('btn-sair').onclick = function () { if (VER_COMO) { window.close(); setTimeout(function () { location.href = '/cronos/'; }, 200); return; } estado = { dados: null, acesso: null }; auth.signOut(); };
+  $('btn-sair').onclick = function () { if (VER_COMO) { window.close(); setTimeout(function () { location.href = '/cronos/'; }, 200); return; } estado = { dados: null, acesso: null }; esquecerLink(); auth.signOut(); };
   db.collection('config').doc('portal').get().then(function (s) { if (s.exists) Object.assign(contato, s.data()); }).catch(function () {});
   var convite = new URLSearchParams(location.search).get('convite');
   var PAGINA = new URLSearchParams(location.search).get('pagina') || '';
   // Sócio vendo o portal como o cliente vê (aberto pelo Finanças › Portal do Cliente). Só leitura.
   var VER_COMO = new URLSearchParams(location.search).get('ver_como') || '';
+  // Link sem senha (?k=<código>, criado no Cronos): fica guardado neste navegador para as próximas vezes
+  var LINK = new URLSearchParams(location.search).get('k') || '';
+  try { if (LINK) localStorage.setItem('portal-link', LINK); else if (!convite && !VER_COMO) LINK = localStorage.getItem('portal-link') || ''; } catch (e) {}
+  function esquecerLink() { LINK = ''; try { localStorage.removeItem('portal-link'); } catch (e) {} }
+  async function entrarPeloLink() {
+    tela.innerHTML = '<div class="carregando">Abrindo o portal…</div>';
+    var lk = await db.collection('portal_links').doc(LINK).get().catch(function () { return null; });
+    if (!lk || !lk.exists || !lk.data().ativo) { esquecerLink(); return telaEntrar('Este link de acesso não vale mais. Peça um novo à IDEALLE.'); }
+    auth.signInAnonymously().catch(function (e) { esquecerLink(); telaEntrar('Não foi possível entrar pelo link (' + msgErro(e) + ').'); });
+  }
   var modoConvite = !!convite, conviteAberto = false;
   auth.onAuthStateChanged(function (u) {
+    if (!estado.criando && !modoConvite && !VER_COMO && LINK) {
+      if (u && u.isAnonymous) return carregar(u);
+      if (!u) return entrarPeloLink();
+      // logado com e-mail e senha: vale o login (o link não é usado)
+    }
     if (estado.criando) return; // o convite termina de gravar e abre o painel sozinho
     if (modoConvite) {
       if (u) { auth.signOut(); return; } // quem estava logado neste navegador sai antes de criar o acesso novo

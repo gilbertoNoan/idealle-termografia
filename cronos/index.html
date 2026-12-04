@@ -2025,9 +2025,11 @@
     }
     desenhar(); carregar();
   }
+  var LINK_RECENTE = {}; // link criado/desligado agora (o cache do banco pode demorar a chegar)
   function telaAcessoPortal(empId) {
     setTimeout(function () { guardarLocal({ m: 'acesso', emp: empId }); }, 0);
     var c = porId('empresas', empId) || {}, ac = portalAcesso(empId) || {}, d = dadosPortal(empId);
+    if (LINK_RECENTE[empId] !== undefined && ac.link !== LINK_RECENTE[empId]) ac = Object.assign({}, ac, { link: LINK_RECENTE[empId] });
     var ext = ac.servicosExtras || {};
     var us = cache.portal_usuarios.filter(function (u) { return u.empresaId === empId; });
     var conv = cache.portal_convites.filter(function (x) { return x.empresaId === empId && !x.usado && x.expiraMs > Date.now(); });
@@ -2044,12 +2046,21 @@
       }).join('') + '</div>' +
       '<div class="muted" style="margin-top:8px">No portal: ' + d.vasos.length + ' equipamento(s) NR-13, ' + d.certificados.length + ' certificado(s), ' + d.os.length + ' OS · ' + d.contagem.vencidos + ' vencido(s), ' + d.contagem.vencendo + ' vencendo em 90 dias.</div>' +
       (ac.id ? '<label style="display:flex;gap:6px;align-items:center;margin-top:10px;color:var(--bad)"><input type="checkbox" id="pa-bloq" style="width:auto"' + (ac.bloqueado ? ' checked' : '') + '> Bloquear o acesso desta empresa agora</label>' : '') +
-      (us.length ? '<label>Quem já entra</label><table><tbody>' + us.map(function (u) { return '<tr><td>' + esc(u.email) + '</td><td class="muted">último acesso ' + data(u.ultimoAcesso) + '</td><td style="text-align:right"><button class="btn perigo peq" data-tirar="' + esc(u.id) + '">Tirar acesso</button></td></tr>'; }).join('') + '</tbody></table>' : '') +
+      (us.length ? '<label>Quem já entra</label><table><tbody>' + us.map(function (u) { return '<tr><td>' + (u.email ? esc(u.email) : '<span class="muted">pelo link sem senha</span>') + '</td><td class="muted">último acesso ' + data(u.ultimoAcesso) + '</td><td style="text-align:right"><button class="btn perigo peq" data-tirar="' + esc(u.id) + '">Tirar acesso</button></td></tr>'; }).join('') + '</tbody></table>' : '') +
       (conv.length ? '<div class="muted" style="margin-top:8px">Convite pendente para ' + conv.map(function (x) { return esc(x.email) + ' (vale até ' + data(new Date(x.expiraMs).toISOString()) + ')'; }).join(', ') + '</div>' : '') +
       '<label>Logo do cliente (aparece no topo do portal)</label><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">' +
       '<div id="pa-logo-prev" style="width:96px;height:96px;border-radius:14px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#64748b;font-size:12px">' + (ac.logo ? '<img src="' + esc(ac.logo) + '" alt="" style="max-width:86px;max-height:86px">' : 'sem logo') + '</div>' +
       '<label class="btn sec peq" style="margin:0;cursor:pointer">Escolher imagem<input type="file" id="pa-logo" accept="image/*" style="display:none"></label>' +
       '<button class="btn sec peq" id="pa-logo-tirar" type="button">Remover logo</button></div>' +
+      // link fixo, sem senha: quem tiver o link vê o portal desta empresa (desligar/trocar corta o acesso)
+      '<label>Link de acesso sem senha</label>' + (ac.link
+        ? '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="pa-link" readonly value="' + esc(urlPortal() + '?k=' + ac.link) + '" style="flex:1;min-width:260px">' +
+          '<button class="btn sec peq" id="pa-link-copiar" type="button">Copiar</button>' +
+          '<a class="btn sec peq" target="_blank" rel="noopener" href="' + esc(linkWhats(ac.whatsapp || c.telefone, 'Olá' + (ac.contatoNome ? ', ' + ac.contatoNome.split(' ')[0] : '') + '! Este é o seu acesso ao Portal do Cliente IDEALLE (sem senha): ' + urlPortal() + '?k=' + ac.link)) + '">WhatsApp</a>' +
+          '<button class="btn sec peq" id="pa-link-trocar" type="button" title="O link atual para de funcionar e é criado outro">Trocar link</button>' +
+          '<button class="btn perigo peq" id="pa-link-off" type="button">Desligar</button></div>' +
+          '<div class="muted" style="font-size:12px;margin-top:4px">Quem tiver este link vê o portal desta empresa sem senha (até o fim do contrato). Se vazar, clique em Trocar link.</div>'
+        : '<div><button class="btn sec peq" id="pa-link-criar" type="button">Criar link sem senha</button> <span class="muted" style="font-size:12px">um link para mandar no WhatsApp; abre o portal direto, sem login</span></div>') +
       '<div id="pa-convite"></div>' +
       '<div class="acoes"><button class="btn" id="pa-enviar">Salvar e gerar convite</button><button class="btn sec" id="pa-salvar">Só salvar</button>' +
       (us.length ? '<a class="btn sec" href="' + esc(urlPortal()) + '" target="_blank" rel="noopener">Abrir o portal</a>' : '') +
@@ -2102,6 +2113,26 @@
     }
     $('pa-fechar').onclick = fecharModal;
     $('pa-pdfs').onclick = function () { telaPdfsAntigos(empId); };
+    // ---- link sem senha ----
+    var novoCodigo = function () { var a = new Uint8Array(18); crypto.getRandomValues(a); return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); };
+    var criarLink = async function () {
+      if (!ac.id) throw new Error('clique em "Só salvar" antes de criar o link');
+      var cod = novoCodigo();
+      await banco.gravar('portal_links', cod, { empresaId: empId, ativo: true, criadoEm: agora(), criadoPor: ((typeof firebase !== 'undefined' && firebase.auth && firebase.auth().currentUser) || {}).email || '' });
+      await banco.atualizar('portal_acessos', empId, { link: cod });
+      ac.link = cod; LINK_RECENTE[empId] = cod;
+    };
+    var desligarLink = async function () {
+      if (!ac.link) return;
+      await banco.atualizar('portal_links', ac.link, { ativo: false, desligadoEm: agora() }).catch(function () {});
+      await banco.atualizar('portal_acessos', empId, { link: '' });
+      ac.link = ''; LINK_RECENTE[empId] = '';
+    };
+    var reabrir = function () { setTimeout(function () { telaAcessoPortal(empId); }, 400); };
+    if ($('pa-link-criar')) $('pa-link-criar').onclick = async function () { try { await criarLink(); toast('Link criado.'); reabrir(); } catch (e) { toast('Erro: ' + e.message); } };
+    if ($('pa-link-copiar')) $('pa-link-copiar').onclick = function () { var i = $('pa-link'); i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).then(function () { toast('Link copiado.'); }, function () { document.execCommand('copy'); toast('Link copiado.'); }); };
+    if ($('pa-link-trocar')) $('pa-link-trocar').onclick = async function () { if (!confirm('O link atual para de funcionar. Criar outro?')) return; try { await desligarLink(); await criarLink(); toast('Link trocado. Mande o novo ao cliente.'); reabrir(); } catch (e) { toast('Erro: ' + e.message); } };
+    if ($('pa-link-off')) $('pa-link-off').onclick = async function () { if (!confirm('Desligar o link? Quem entrava por ele perde o acesso.')) return; try { await desligarLink(); toast('Link desligado.'); reabrir(); } catch (e) { toast('Erro: ' + e.message); } };
     $('pa-painel').onclick = function () { fecharModal(); telaGestaoPortal(empId); };
     $('pa-salvar').onclick = async function () { try { var sv = await salvar(); toast('Acesso salvo. No portal: ' + (sv.servicosPublicados.join(', ') || 'nenhum serviço') + '.'); fecharModal(); } catch (e) { toast('Erro: ' + e.message); } };
     $('modal').querySelectorAll('[data-tirar]').forEach(function (b) {
