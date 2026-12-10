@@ -2048,6 +2048,10 @@
       (ac.id ? '<label style="display:flex;gap:6px;align-items:center;margin-top:10px;color:var(--bad)"><input type="checkbox" id="pa-bloq" style="width:auto"' + (ac.bloqueado ? ' checked' : '') + '> Bloquear o acesso desta empresa agora</label>' : '') +
       (us.length ? '<label>Quem já entra</label><table><tbody>' + us.map(function (u) { return '<tr><td>' + (u.email ? esc(u.email) : '<span class="muted">pelo link sem senha</span>') + '</td><td class="muted">último acesso ' + data(u.ultimoAcesso) + '</td><td style="text-align:right"><button class="btn perigo peq" data-tirar="' + esc(u.id) + '">Tirar acesso</button></td></tr>'; }).join('') + '</tbody></table>' : '') +
       (conv.length ? '<div class="muted" style="margin-top:8px">Convite pendente para ' + conv.map(function (x) { return esc(x.email) + ' (vale até ' + data(new Date(x.expiraMs).toISOString()) + ')'; }).join(', ') + '</div>' : '') +
+      // mais pessoas da mesma empresa: cada uma recebe o seu convite e entra com o próprio e-mail
+      '<div class="card" style="margin-top:12px"><b>Adicionar outra pessoa da empresa</b><div class="muted" style="font-size:12px;margin:2px 0 8px">Cada pessoa recebe o próprio convite e entra com o e-mail dela. O contato principal acima não muda.</div>' +
+      '<div class="linha"><div><label>Nome</label><input id="pa-np-nome"></div><div><label>E-mail</label><input id="pa-np-email" type="email" placeholder="pessoa@empresa.com.br"></div><div><label>WhatsApp</label><input id="pa-np-whats" inputmode="tel"></div></div>' +
+      '<div class="acoes" style="margin-top:8px"><button class="btn sec" id="pa-np-convite" type="button">Gerar convite para esta pessoa</button></div><div id="pa-np-res"></div></div>' +
       '<label>Logo do cliente (aparece no topo do portal)</label><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">' +
       '<div id="pa-logo-prev" style="width:96px;height:96px;border-radius:14px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#64748b;font-size:12px">' + (ac.logo ? '<img src="' + esc(ac.logo) + '" alt="" style="max-width:86px;max-height:86px">' : 'sem logo') + '</div>' +
       '<label class="btn sec peq" style="margin:0;cursor:pointer">Escolher imagem<input type="file" id="pa-logo" accept="image/*" style="display:none"></label>' +
@@ -2141,6 +2145,32 @@
         try { await banco.excluir('portal_usuarios', b.dataset.tirar); toast('Acesso retirado.'); fecharModal(); } catch (e) { toast('Erro: ' + e.message); }
       };
     });
+    async function criarConvite(email, nome) {
+      // Código curto (10 letras/números sem os que confundem: 0/o, 1/l/i): ~50 bits, vale 7 dias e uma vez só
+      var ALF = 'abcdefghjkmnpqrstuvwxyz23456789', b = new Uint8Array(10); crypto.getRandomValues(b);
+      var token = Array.prototype.map.call(b, function (x) { return ALF[x % ALF.length]; }).join('');
+      await banco.gravar('portal_convites', token, { empresaId: empId, empresaNome: c.nome || '', email: email, contatoNome: nome || '', expiraMs: Date.now() + 7 * 864e5, usado: false, criadoEm: agora() });
+      return 'https://portal.ideallesp.com.br/c/' + token;
+    }
+    function caixaConvite(alvo, email, nome, whats, link) {
+      var msg = 'Olá' + (nome ? ', ' + nome.split(' ')[0] : '') + '! Seu acesso ao Portal do Cliente IDEALLE está pronto. Lá você acompanha os equipamentos, os prazos de inspeção e os certificados da ' + (c.nome || 'empresa') + '.\n\nCrie sua senha pelo link abaixo (vale por 7 dias e funciona uma vez só). Seu login é ' + email + '.\n\n' + link;
+      alvo.innerHTML = '<div class="card" style="margin-top:12px;border-color:var(--pri)"><b>Convite pronto · ' + esc(email) + '</b><textarea rows="6" style="margin-top:8px">' + esc(msg) + '</textarea>' +
+        '<div class="acoes">' + (soDigitos(whats).length >= 10 ? '<a class="btn ok" target="_blank" rel="noopener" href="' + esc(linkWhats(whats, msg)) + '">Enviar no WhatsApp</a>' : '') +
+        '<a class="btn" href="mailto:' + esc(email) + '?subject=' + encodeURIComponent('Acesso ao Portal do Cliente IDEALLE') + '&body=' + encodeURIComponent(msg) + '">Enviar por e-mail</a>' +
+        '<button class="btn sec" type="button" data-copiar-conv>Copiar mensagem</button></div></div>';
+      alvo.querySelector('[data-copiar-conv]').onclick = function () { navigator.clipboard.writeText(alvo.querySelector('textarea').value).then(function () { toast('Mensagem copiada.'); }); };
+    }
+    $('pa-np-convite').onclick = async function () {
+      var email = $('pa-np-email').value.trim().toLowerCase(), nome = $('pa-np-nome').value.trim(), whats = $('pa-np-whats').value.trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast('Informe o e-mail da pessoa.'); return; }
+      if (us.some(function (u) { return String(u.email || '').toLowerCase() === email; })) { toast('Esta pessoa já tem acesso.'); return; }
+      if (!ac.id) { toast('Clique em "Só salvar" antes (o acesso da empresa ainda não existe).'); return; }
+      var v = lerForm();
+      if (v.bloqueado) { toast('Desmarque o bloqueio para enviar o convite.'); return; }
+      if (v.acessoAte < hoje()) { toast('A data do contrato já passou: ajuste o "Acesso até".'); return; }
+      try { caixaConvite($('pa-np-res'), email, nome, whats, await criarConvite(email, nome)); toast('Convite criado para ' + email + '.'); }
+      catch (e) { toast('Erro: ' + e.message); }
+    };
     $('pa-enviar').onclick = async function () {
       var v = lerForm();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) { toast('Informe o e-mail de login do cliente.'); return; }
