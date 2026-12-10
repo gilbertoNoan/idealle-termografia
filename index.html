@@ -1257,11 +1257,11 @@
     var mensagem = (err && err.message) ? String(err.message) : String(err || 'erro desconhecido');
     var dica = '';
     if (codigo === 'timeout') {
-      dica = 'O Firestore <b>não respondeu</b>. Causas mais comuns: (1) o banco <b>ainda não foi criado</b> — no console do Firebase vá em <b>Compilação → Firestore Database → Criar banco de dados</b>; (2) as <b>Regras</b> não foram publicadas com <code>allow read, write: if true;</code>; (3) o aparelho está sem internet.';
+      dica = 'O Firestore <b>não respondeu</b>. Causas mais comuns: (1) o banco <b>ainda não foi criado</b> — no console do Firebase vá em <b>Compilação → Firestore Database → Criar banco de dados</b>; (2) as <b>Regras</b> oficiais (arquivo firestore.rules do painel-central) não foram publicadas; (3) o aparelho está sem internet.';
     } else if (codigo.indexOf('permission-denied') !== -1 || /permission|insufficient/i.test(mensagem)) {
-      dica = 'O Firestore está <b>bloqueando o acesso</b>. No console do Firebase: <b>Firestore Database → aba Regras</b> → cole <code>allow read, write: if true;</code> dentro de <code>match /{document=**}</code> e clique em <b>Publicar</b>.';
+      dica = 'O banco <b>só abre com login</b>. Entre pelo <b>CRONOS</b> com o seu usuário (a equipe precisa estar cadastrada no painel). Nunca deixe as regras do banco abertas para todos.';
     } else if (codigo.indexOf('failed-precondition') !== -1 || codigo.indexOf('not-found') !== -1 || codigo.indexOf('unavailable') !== -1 || /offline|database.*not.*exist|NOT_FOUND/i.test(mensagem)) {
-      dica = 'O banco Firestore parece <b>não ter sido criado</b> (ou está indisponível). No console do Firebase: <b>Compilação → Firestore Database → Criar banco de dados</b> (modo Produção, região São Paulo) e depois publique as regras abertas.';
+      dica = 'O banco Firestore parece <b>não ter sido criado</b> (ou está indisponível). No console do Firebase: <b>Compilação → Firestore Database → Criar banco de dados</b> (modo Produção, região São Paulo) e depois publique as regras oficiais (firestore.rules do painel-central).';
     } else if (codigo.indexOf('resource-exhausted') !== -1 || /quota/i.test(mensagem)) {
       dica = 'A cota gratuita diária do Firestore foi atingida. Ela renova sozinha em algumas horas.';
     } else {
@@ -3112,7 +3112,7 @@
       var PORTAL_URL = 'https://idealle-termografia.vercel.app/';
       var base = /\.vercel\.app$/i.test(window.location.hostname) ? (window.location.origin + window.location.pathname) : PORTAL_URL;
       var link = base + '?cliente=' + encodeURIComponent(osLink.empresaNome || '') + '&os=' + encodeURIComponent(osLink.id);
-      copiarParaAreaDeTransferencia(link, 'Link da OS-' + osLink.numero + ' copiado!');
+      copiarParaAreaDeTransferencia(link, 'Link da OS-' + osLink.numero + ' copiado! O cliente abre os laudos logado no Portal do Cliente.');
       return;
     }
     var btnOs = e.target.closest('button[data-action="del-os"]');
@@ -4329,10 +4329,16 @@
         }, function (err) {
           console.error('Erro de sincronização:', err);
           var se2 = document.getElementById('sync-status'); if (se2) se2.hidden = true;
-          mostrarErroBanco(err, 'carregar laudos');
+          if (!MODO_CLIENTE) mostrarErroBanco(err, 'carregar laudos');
           toast(MODO_CLIENTE ? ('Não foi possível carregar os laudos agora' + (err && err.message ? (': ' + err.message) : '') + '.') : 'Sincronização indisponível.');
           if (MODO_CLIENTE) {
-            document.getElementById('card-lista').innerHTML = '<div class="aviso"><h2>Erro ao carregar</h2><p>' + escapeHtml((err && err.message) || 'Não foi possível carregar os laudos agora.') + '</p></div>';
+            var negado = (err && String(err.code || '').indexOf('permission-denied') !== -1) || /permission|insufficient/i.test((err && err.message) || '');
+            if (negado) {
+              var sb = document.getElementById('status-banco'); if (sb) sb.style.display = 'none';
+              document.getElementById('card-lista').innerHTML = '<div class="aviso"><h2>Entre pelo Portal do Cliente</h2><p>Por segurança, os laudos só aparecem para quem está logado no Portal do Cliente da IDEALLE, com o acesso da sua empresa em dia.</p><p><a class="btn-secondary" style="display:inline-flex;text-decoration:none;width:auto" href="/portal/">Abrir o Portal do Cliente</a></p><p style="opacity:.8">Ainda não tem acesso? Peça o convite à IDEALLE.</p></div>';
+            } else {
+              document.getElementById('card-lista').innerHTML = '<div class="aviso"><h2>Erro ao carregar</h2><p>' + escapeHtml((err && err.message) || 'Não foi possível carregar os laudos agora.') + '</p></div>';
+            }
           }
         });
       } catch (e) {

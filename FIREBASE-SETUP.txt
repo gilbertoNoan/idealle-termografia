@@ -10,17 +10,9 @@ CONFIGURAR O BANCO COMPARTILHADO (FIREBASE) — PASSO A PASSO
    - Menu lateral → Compilação → Firestore Database → "Criar banco de dados"
    - Modo: "Produção"
    - Região: southamerica-east1 (São Paulo)
-   - Depois de criado, vá na aba "Regras" e substitua tudo por:
-
-     rules_version = '2';
-     service cloud.firestore {
-       match /databases/{database}/documents {
-         match /{document=**} {
-           allow read, write: if true;
-         }
-       }
-     }
-
+   - Depois de criado, vá na aba "Regras" e cole o arquivo OFICIAL de regras:
+     firestore.rules do repositório painel-central (ele inteiro).
+     NUNCA use "allow read, write: if true": isso abre o banco para qualquer pessoa.
    - Clique em "Publicar"
 
    OBS: o Firebase Storage NÃO é usado neste projeto (ele exige o plano pago
@@ -71,17 +63,13 @@ qualidade reduzida) para ficarem bem abaixo desse limite — na prática isso
 significa fotos de boa qualidade pra visualização e para o PDF, mas não os
 arquivos originais em resolução máxima da câmera.
 
-SOBRE SEGURANÇA (leia antes de usar com clientes de verdade)
---------------------------------------------------------------
-A regra acima ("allow read, write: if true") deixa o banco aberto: qualquer
-pessoa com o link — ou até sem o link, se souber o endereço técnico do banco —
-consegue ler e, tecnicamente, também escrever nele. Isso é aceitável para
-começar e testar, mas não é uma proteção de verdade.
+SOBRE SEGURANÇA
+---------------
+O banco só abre com login. A equipe entra pelo CRONOS (trava de acesso do painel).
+O cliente vê os laudos só logado no Portal do Cliente (/portal/), por convite ou
+pelo link criado no CRONOS, e só os da própria empresa enquanto o acesso estiver
+em dia. O link direto "?cliente=Nome" só mostra os laudos para quem já está logado
+no portal neste mesmo endereço.
 
-Para uso com clientes reais, o recomendado é:
-- Trocar o link "?cliente=Nome" por um código aleatório único por cliente
-  (em vez do nome exato, mais difícil de adivinhar); e/ou
-- Adicionar login (Firebase Authentication) para os clientes, e regras que só
-  liberam a leitura dos dados daquele cliente autenticado.
-
-Se quiser, eu implemento qualquer uma dessas duas opções — é só pedir.
+As regras ficam no arquivo firestore.rules do painel-central. Qualquer mudança
+nelas deve ser publicada inteira pelo Firebase Console › Firestore › Regras.

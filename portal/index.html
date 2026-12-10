@@ -1089,7 +1089,7 @@
         '<span class="sub">' + data(o.abertura) + ' · ' + (pdfsOs.length || !termo ? pdfsOs.length + ' documento(s)' : (termo.qtd || 0) + ' ponto(s) de termografia') + (o.servicos.length ? ' · ' + esc(o.servicos.join(', ')) : '') + '</span>' + seta + '</div>' +
         det +
         '<div class="osacoes">' +
-        (termo ? '<a class="btn sec peq" href="' + esc(termo.link + (termo.link.indexOf('?') < 0 ? '?' : '&') + 'de=portal') + '">Ver laudos de termografia (' + (termo.qtd || 0) + ')</a>' : '') +
+        (termo ? '<a class="btn sec peq" href="' + esc(linkLocal(termo.link)) + '">Ver laudos de termografia (' + (termo.qtd || 0) + ')</a>' : '') +
         ['art', 'padrao', 'padraoesp'].map(function (t) {
           var l = extrasDaOs(o.codigo, t); if (!l.length) return '';
           return '<div class="os-extra"><b>' + EXTRAS_OS[t] + '</b>' + l.map(function (x) { return (l.length > 1 ? '<span class="sub os-extra-nome">' + esc(String(x.arquivo || '').replace(/\.pdf$/i, '')) + '</span>' : '') + botoesIcone(x); }).join('') + '</div>';
@@ -1394,7 +1394,7 @@
       var ir = function () {
         var t = estado.dados && estado.dados.termografia;
         if (el.dataset.ir === 'termografia') {
-          if (t && t.link) { location.href = t.link + (t.link.indexOf('?') < 0 ? '?' : '&') + 'de=portal'; return; } // mesma aba; lá tem "Voltar ao portal"
+          if (t && t.link) { location.href = linkLocal(t.link); return; } // mesma aba; lá tem "Voltar ao portal"
           alert('Os laudos de termografia ainda não foram liberados pela IDEALLE. Assim que a inspeção for enviada ao portal, eles aparecem aqui.');
           return;
         }
@@ -1634,6 +1634,14 @@
       '<section class="card"><h2>Bloqueado até renovar</h2><div class="servicos">' + ['Lista de equipamentos e TAGs', 'Prazos de inspeção', 'Certificados de calibração', 'Termografia', 'Histórico de OS', 'Pedidos de cópia de laudo'].map(function (x) {
         return '<div class="serv trancado" style="min-height:0;flex-direction:row;align-items:center;gap:10px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>' + x + '</div>'; }).join('') +
       '</div><p class="sub" style="margin:12px 0 0">Os dados não são apagados: ao renovar, tudo volta como estava.</p></section>';
+  }
+
+  // Laudos de termografia: abre sempre neste mesmo endereço, para o login do portal valer lá também
+  // (o banco só mostra os laudos para o cliente logado). Links antigos gravados com outro domínio são trazidos para cá.
+  function linkLocal(l) {
+    var u; try { u = new URL(l, location.href); } catch (e) { return '/'; }
+    var q = new URLSearchParams(u.search); q.set('de', 'portal');
+    return location.origin + (u.pathname || '/') + '?' + q.toString();
   }
 
   // ---------- Início ----------
