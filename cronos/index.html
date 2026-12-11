@@ -370,6 +370,12 @@
   // ===================== CONFIGURAÇÃO =====================
   // Mesmo banco Firebase da Termografia: clientes (coleção "empresas") e OS (coleção "ordens")
   // ficam compartilhados, então o que você cadastra aqui aparece lá sem digitar de novo.
+  // senha do portal criada no Cronos: fácil de ditar (sem 0/O, 1/l/I), com maiúscula, minúscula e número
+  function gerarSenhaPortal() {
+    var M = 'ABCDEFGHJKLMNPQRSTUVWXYZ', m = 'abcdefghjkmnpqrstuvwxyz', d = '23456789', b = new Uint8Array(10); crypto.getRandomValues(b);
+    var pega = function (a, i) { return a[b[i] % a.length]; };
+    return pega(M, 0) + pega(m, 1) + pega(m, 2) + pega(m, 3) + pega(d, 4) + pega(d, 5) + pega(M, 6) + pega(m, 7) + pega(m, 8) + pega(d, 9);
+  }
   var FIREBASE_CONFIG = {
     apiKey: "AIzaSyAN72-6pCbPaBowiGA2jciJ_lzB9d6z110",
     authDomain: "idealle-termografia.firebaseapp.com",
@@ -2055,9 +2061,10 @@
       (us.length ? '<label>Quem já entra</label><table><tbody>' + us.map(function (u) { return '<tr><td>' + (u.email ? esc(u.email) : '<span class="muted">pelo link sem senha</span>') + '</td><td class="muted">último acesso ' + data(u.ultimoAcesso) + '</td><td style="text-align:right"><button class="btn perigo peq" data-tirar="' + esc(u.id) + '">Tirar acesso</button></td></tr>'; }).join('') + '</tbody></table>' : '') +
       (conv.length ? '<div class="muted" style="margin-top:8px">Convite pendente para ' + conv.map(function (x) { return esc(x.email) + ' (vale até ' + data(new Date(x.expiraMs).toISOString()) + ')'; }).join(', ') + '</div>' : '') +
       // mais pessoas da mesma empresa: cada uma recebe o seu convite e entra com o próprio e-mail
-      '<div class="card" style="margin-top:12px"><b>Adicionar outra pessoa da empresa</b><div class="muted" style="font-size:12px;margin:2px 0 8px">Cada pessoa recebe o próprio convite e entra com o e-mail dela. O contato principal acima não muda.</div>' +
+      '<div class="card" style="margin-top:12px"><b>Adicionar outra pessoa da empresa</b><div class="muted" style="font-size:12px;margin:2px 0 8px">Cada pessoa entra com o e-mail dela e a senha criada aqui. O contato principal acima não muda.</div>' +
       '<div class="linha"><div><label>Nome</label><input id="pa-np-nome"></div><div><label>E-mail</label><input id="pa-np-email" type="email" placeholder="pessoa@empresa.com.br"></div><div><label>WhatsApp</label><input id="pa-np-whats" inputmode="tel"></div></div>' +
-      '<div class="acoes" style="margin-top:8px"><button class="btn sec" id="pa-np-convite" type="button">Gerar convite para esta pessoa</button></div><div id="pa-np-res"></div></div>' +
+      '<div class="linha" style="margin-top:6px"><div><label>Senha (criada por você)</label><div style="display:flex;gap:6px"><input id="pa-np-senha" value="' + esc(gerarSenhaPortal()) + '" autocomplete="off" spellcheck="false" style="font-family:monospace"><button class="btn sec peq" type="button" id="pa-np-nova" title="Gerar outra senha">↻</button></div></div></div>' +
+      '<div class="acoes" style="margin-top:8px"><button class="btn" id="pa-np-criar" type="button">Criar acesso com esta senha</button><button class="btn sec" id="pa-np-convite" type="button">Mandar convite (a pessoa cria a senha)</button></div><div id="pa-np-res"></div></div>' +
       '<label>Logo do cliente (aparece no topo do portal)</label><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">' +
       '<div id="pa-logo-prev" style="width:96px;height:96px;border-radius:14px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#64748b;font-size:12px">' + (ac.logo ? '<img src="' + esc(ac.logo) + '" alt="" style="max-width:86px;max-height:86px">' : 'sem logo') + '</div>' +
       '<label class="btn sec peq" style="margin:0;cursor:pointer">Escolher imagem<input type="file" id="pa-logo" accept="image/*" style="display:none"></label>' +
@@ -2072,7 +2079,10 @@
           '<div class="muted" style="font-size:12px;margin-top:4px">Quem tiver este link vê o portal desta empresa sem senha (até o fim do contrato). Se vazar, clique em Trocar link.</div>'
         : '<div><button class="btn sec peq" id="pa-link-criar" type="button">Criar link sem senha</button> <span class="muted" style="font-size:12px">um link para mandar no WhatsApp; abre o portal direto, sem login</span></div>') +
       '<div id="pa-convite"></div>' +
-      '<div class="acoes"><button class="btn" id="pa-enviar">Salvar e gerar convite</button><button class="btn sec" id="pa-salvar">Só salvar</button>' +
+      (us.some(function (u) { return u.email && String(u.email).toLowerCase() === String(ac.email || '').toLowerCase(); }) ? '' :
+        '<div class="linha" style="margin-top:10px"><div><label>Senha do contato principal (criada por você)</label><div style="display:flex;gap:6px"><input id="pa-senha" value="' + esc(gerarSenhaPortal()) + '" autocomplete="off" spellcheck="false" style="font-family:monospace"><button class="btn sec peq" type="button" id="pa-senha-nova" title="Gerar outra senha">↻</button></div></div></div>' +
+        '<div class="acoes"><button class="btn" id="pa-criar-senha" type="button">Salvar e criar acesso com esta senha</button></div>') +
+      '<div class="acoes"><button class="btn sec" id="pa-enviar">Salvar e gerar convite (o cliente cria a senha)</button><button class="btn sec" id="pa-salvar">Só salvar</button>' +
       (us.length ? '<a class="btn sec" href="' + esc(urlPortal()) + '" target="_blank" rel="noopener">Abrir o portal</a>' : '') +
       '<button class="btn sec" id="pa-painel" title="Equipamentos, documentos, datas e prazos que o cliente vê, para editar">📋 Painel do portal</button>' +
       '<button class="btn sec" id="pa-pdfs" title="PDFs assinados no token (pasta dos .bat) ou relatórios e certificados antigos, para o cliente ver e baixar">Subir PDFs (assinados ou antigos)</button>' +
@@ -2158,6 +2168,42 @@
       await banco.gravar('portal_convites', token, { empresaId: empId, empresaNome: c.nome || '', email: email, contatoNome: nome || '', expiraMs: Date.now() + 7 * 864e5, usado: false, criadoEm: agora() });
       return 'https://portal.ideallesp.com.br/c/' + token;
     }
+    // Acesso já com senha (criada no Cronos): cria a conta do cliente num app Firebase à parte (a sessão do
+    // sócio continua), usa o convite como um cliente usaria (mesmas regras do banco) e sai.
+    async function criarAcessoComSenha(email, nome, senha) {
+      email = String(email || '').trim().toLowerCase();
+      if (String(senha || '').length < 8) throw new Error('A senha precisa ter pelo menos 8 caracteres.');
+      var ALF = 'abcdefghjkmnpqrstuvwxyz23456789', b = new Uint8Array(10); crypto.getRandomValues(b);
+      var token = Array.prototype.map.call(b, function (x) { return ALF[x % ALF.length]; }).join('');
+      await banco.gravar('portal_convites', token, { empresaId: empId, empresaNome: c.nome || '', email: email, contatoNome: nome || '', expiraMs: Date.now() + 864e5, usado: false, criadoEm: agora(), senhaPeloCronos: true });
+      if (modoDemo) { await banco.gravar('portal_usuarios', 'demo-' + token, { empresaId: empId, email: email, convite: token, criadoEm: agora() }); await banco.atualizar('portal_convites', token, { usado: true }); return; }
+      var app2 = firebase.initializeApp(FIREBASE_CONFIG, 'acesso-portal-' + Date.now());
+      try {
+        var a2 = app2.auth();
+        await a2.setPersistence(firebase.auth.Auth.Persistence.NONE);
+        try { await a2.createUserWithEmailAndPassword(email, senha); }
+        catch (e) {
+          await banco.excluir('portal_convites', token).catch(function () {});
+          if (e.code === 'auth/email-already-in-use') throw new Error('Este e-mail já tem senha no portal. A pessoa pode entrar com a senha que já usa ou clicar em "Esqueci a senha" na tela de entrada.');
+          if (e.code === 'auth/weak-password') throw new Error('Senha fraca: use pelo menos 8 caracteres, com letras e números.');
+          if (e.code === 'auth/invalid-email') throw new Error('E-mail inválido.');
+          throw e;
+        }
+        var uid = a2.currentUser.uid, db2 = app2.firestore(), lote = db2.batch();
+        lote.update(db2.collection('portal_convites').doc(token), { usado: true, uid: uid, usadoEm: new Date().toISOString() });
+        lote.set(db2.collection('portal_usuarios').doc(uid), { empresaId: empId, email: email, convite: token, criadoEm: new Date().toISOString() });
+        await lote.commit();
+        await a2.signOut().catch(function () {});
+      } finally { app2.delete().catch(function () {}); }
+    }
+    function caixaSenha(alvo, email, nome, whats, senha) {
+      var msg = 'Olá' + (nome ? ', ' + nome.split(' ')[0] : '') + '! Seu acesso ao Portal do Cliente IDEALLE está pronto. Lá você acompanha os equipamentos, os prazos de inspeção e os certificados da ' + (c.nome || 'empresa') + '.\n\nPortal: https://portal.ideallesp.com.br\nLogin: ' + email + '\nSenha: ' + senha + '\n\nSe quiser trocar a senha, use "Esqueci a senha" na tela de entrada.';
+      alvo.innerHTML = '<div class="card" style="margin-top:12px;border-color:var(--pri)"><b>Acesso criado · ' + esc(email) + '</b><div class="muted" style="font-size:12px">Já pode entrar com este e-mail e a senha abaixo.</div><textarea rows="8" style="margin-top:8px">' + esc(msg) + '</textarea>' +
+        '<div class="acoes">' + (soDigitos(whats).length >= 10 ? '<a class="btn ok" target="_blank" rel="noopener" href="' + esc(linkWhats(whats, msg)) + '">Enviar no WhatsApp</a>' : '') +
+        '<a class="btn" href="mailto:' + esc(email) + '?subject=' + encodeURIComponent('Acesso ao Portal do Cliente IDEALLE') + '&body=' + encodeURIComponent(msg) + '">Enviar por e-mail</a>' +
+        '<button class="btn sec" type="button" data-copiar-conv>Copiar mensagem</button></div></div>';
+      alvo.querySelector('[data-copiar-conv]').onclick = function () { navigator.clipboard.writeText(alvo.querySelector('textarea').value).then(function () { toast('Mensagem copiada.'); }); };
+    }
     function caixaConvite(alvo, email, nome, whats, link) {
       var msg = 'Olá' + (nome ? ', ' + nome.split(' ')[0] : '') + '! Seu acesso ao Portal do Cliente IDEALLE está pronto. Lá você acompanha os equipamentos, os prazos de inspeção e os certificados da ' + (c.nome || 'empresa') + '.\n\nCrie sua senha pelo link abaixo (vale por 7 dias e funciona uma vez só). Seu login é ' + email + '.\n\n' + link;
       alvo.innerHTML = '<div class="card" style="margin-top:12px;border-color:var(--pri)"><b>Convite pronto · ' + esc(email) + '</b><textarea rows="6" style="margin-top:8px">' + esc(msg) + '</textarea>' +
@@ -2166,6 +2212,31 @@
         '<button class="btn sec" type="button" data-copiar-conv>Copiar mensagem</button></div></div>';
       alvo.querySelector('[data-copiar-conv]').onclick = function () { navigator.clipboard.writeText(alvo.querySelector('textarea').value).then(function () { toast('Mensagem copiada.'); }); };
     }
+    $('pa-np-nova').onclick = function () { $('pa-np-senha').value = gerarSenhaPortal(); };
+    if ($('pa-senha-nova')) $('pa-senha-nova').onclick = function () { $('pa-senha').value = gerarSenhaPortal(); };
+    $('pa-np-criar').onclick = async function () {
+      var email = $('pa-np-email').value.trim().toLowerCase(), nome = $('pa-np-nome').value.trim(), whats = $('pa-np-whats').value.trim(), senha = $('pa-np-senha').value.trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast('Informe o e-mail da pessoa.'); return; }
+      if (us.some(function (u) { return String(u.email || '').toLowerCase() === email; })) { toast('Esta pessoa já tem acesso.'); return; }
+      if (!ac.id) { toast('Clique em "Só salvar" antes (o acesso da empresa ainda não existe).'); return; }
+      var v = lerForm();
+      if (v.bloqueado) { toast('Desmarque o bloqueio para criar o acesso.'); return; }
+      if (v.acessoAte < hoje()) { toast('A data do contrato já passou: ajuste o "Acesso até".'); return; }
+      var bt = this; bt.disabled = true;
+      try { await criarAcessoComSenha(email, nome, senha); caixaSenha($('pa-np-res'), email, nome, whats, senha); toast('Acesso criado para ' + email + '.'); }
+      catch (e) { toast('Erro: ' + e.message); }
+      bt.disabled = false;
+    };
+    if ($('pa-criar-senha')) $('pa-criar-senha').onclick = async function () {
+      var v = lerForm(), email = String(v.email || '').trim().toLowerCase(), senha = $('pa-senha').value.trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast('Informe o e-mail de login do cliente.'); return; }
+      if (v.bloqueado) { toast('Desmarque o bloqueio para criar o acesso.'); return; }
+      if (v.acessoAte < hoje()) { toast('A data do contrato já passou: ajuste o "Acesso até".'); return; }
+      var bt = this; bt.disabled = true;
+      try { await salvar(); await criarAcessoComSenha(email, v.contatoNome, senha); caixaSenha($('pa-convite'), email, v.contatoNome, v.whatsapp, senha); toast('Acesso criado para ' + email + '.'); }
+      catch (e) { toast('Erro: ' + e.message); }
+      bt.disabled = false;
+    };
     $('pa-np-convite').onclick = async function () {
       var email = $('pa-np-email').value.trim().toLowerCase(), nome = $('pa-np-nome').value.trim(), whats = $('pa-np-whats').value.trim();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast('Informe o e-mail da pessoa.'); return; }
