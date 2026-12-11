@@ -508,6 +508,12 @@
       var ac = await db.collection('portal_acessos').doc(empId).get().catch(function (e) { if (VER_COMO && e.code === 'permission-denied') throw new Error('Só os sócios podem ver o portal como o cliente. Entre com a sua conta de sócio.'); throw e; });
       if (VER_COMO && !ac.exists) { var dd0 = await db.collection('portal_dados').doc(empId).get(); ac = { exists: true, data: function () { return { nome: dd0.exists ? ((dd0.data().empresa || {}).nome || '') : '', acessoAteMs: Date.now() + 864e5, semAcesso: true }; } }; }
       estado.acesso = ac.exists ? ac.data() : null;
+      // Registro sem data de fim do contrato = acesso ainda não liberado no Cronos (o registro nasce quando
+      // chegam documentos ao portal, só com os serviços). Não é contrato encerrado.
+      if (estado.acesso && !estado.acesso.acessoAte && !estado.acesso.acessoAteMs && !estado.acesso.bloqueado) {
+        if (VER_COMO) { var dd1 = await db.collection('portal_dados').doc(empId).get(); estado.acesso = Object.assign({}, estado.acesso, { nome: estado.acesso.nome || (dd1.exists ? ((dd1.data().empresa || {}).nome || '') : ''), acessoAteMs: Date.now() + 864e5, semAcesso: true }); }
+        else estado.acesso = null;
+      }
       if (!estado.acesso) { await auth.signOut(); return telaEntrar('O acesso da sua empresa ainda não foi liberado.'); }
       if (estado.acesso.bloqueado || !estado.acesso.acessoAteMs || estado.acesso.acessoAteMs < Date.now()) return telaEncerrado();
       var dd = await db.collection('portal_dados').doc(empId).get();

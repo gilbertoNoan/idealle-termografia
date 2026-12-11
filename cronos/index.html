@@ -946,10 +946,13 @@
     var clientes = cache.empresas.filter(function (c) { return !q || normal([c.nome, c.codigo, c.cnpj].join(' ')).indexOf(q) >= 0; });
     var nOS = function (id) { return cache.ordens.filter(function (o) { return o.empresaId === id; }).length; };
     // Quem já tem acesso primeiro; depois os clientes com mais OS
-    var linhas = clientes.map(function (c) { return { c: c, ac: portalAcesso(c.id), st: situacaoAcesso(portalAcesso(c.id)), n: nOS(c.id) }; })
+    // Acesso só conta com data de fim do contrato: liberarServicoNoPortal cria portal_acessos (só servicosExtras)
+    // quando chegam documentos de um cliente que ainda não recebeu acesso, e isso não é acesso liberado
+    var liberado = function (id) { var a = portalAcesso(id); return a && a.acessoAte ? a : null; };
+    var linhas = clientes.map(function (c) { var a = liberado(c.id); return { c: c, ac: a, st: situacaoAcesso(a), n: nOS(c.id) }; })
       .filter(function (l) { return !filtro || (filtro === 'com' ? !!l.ac : !l.ac); })
       .sort(function (a, b) { return (!!b.ac - !!a.ac) || (b.n - a.n) || (normal(a.c.nome) < normal(b.c.nome) ? -1 : 1); });
-    var acs = cache.portal_acessos;
+    var acs = cache.portal_acessos.filter(function (a) { return !!a.acessoAte; });
     var kp = [
       ['Clientes com acesso', acs.filter(function (a) { return !a.bloqueado && (!a.acessoAte || a.acessoAte >= hoje()); }).length],
       ['Convites sem resposta', cache.portal_convites.filter(function (c) { return !c.usado && c.expiraMs > Date.now(); }).length],
