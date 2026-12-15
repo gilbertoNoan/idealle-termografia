@@ -730,9 +730,12 @@
   }
   // Dados do equipamento que vêm junto com os PDFs do prontuário (JSON ou digitados no Cronos): vale o relatório, depois os outros
   function dadosDoEquip(docs) {
-    var r = {}, ord = docs.slice().sort(function (a, b) { return (tipoDoc(a).ordem === 1 ? 0 : 1) - (tipoDoc(b).ordem === 1 ? 0 : 1); });
+    var ehRelat = function (x) { var o = tipoDoc(x).ordem; return o === 1 || o === 9; };
+    var r = {}, ord = docs.slice().sort(function (a, b) { return (ehRelat(a) ? 0 : 1) - (ehRelat(b) ? 0 : 1); });
+    // prazo (próxima inspeção) só vem do relatório de inspeção: prontuário, PMTA, livro, registro de ocorrência... não têm validade
     ['nomeEquipamento', 'area', 'categoria', 'parecer', 'proxExterno', 'proxInterno', 'proximaInspecao', 'dataInspecao', 'os'].forEach(function (c) {
-      for (var i = 0; i < ord.length; i++) if (ord[i][c]) { r[c] = ord[i][c]; break; }
+      var prazo = c === 'proxExterno' || c === 'proxInterno' || c === 'proximaInspecao';
+      for (var i = 0; i < ord.length; i++) if (ord[i][c] && (!prazo || ehRelat(ord[i]))) { r[c] = ord[i][c]; break; }
     });
     r.externo = isoDe(r.proxExterno) || ''; r.interno = isoDe(r.proxInterno) || '';
     r.proximo = [r.externo, r.interno, isoDe(r.proximaInspecao)].filter(Boolean).sort()[0] || '';

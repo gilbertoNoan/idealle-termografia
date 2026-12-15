@@ -1722,7 +1722,10 @@
         g.ref = ref ? ref.d : {};
         g.vaso = vasosOs[chaveTag(g.tag)] || null;
         g.oss = []; g.docs.forEach(function (i) { var o = gpSemOs(i.d.os) ? 'Sem OS' : String(i.d.os).toUpperCase(); if (g.oss.indexOf(o) < 0) g.oss.push(o); });
-        g.prox = g.nr13.length ? (gpProxima(g.ref) || (g.vaso && g.vaso.proximo) || '') : '';
+        // prazo para o cliente só vem do relatório de inspeção (prontuário, PMTA, livro, RO... não vencem)
+        var relat = g.nr13.filter(function (i) { return gpDocProntuario(i.d.arquivo || i.d.equipamento) === 'laudo'; }).sort(function (a, b) { return pontos(b.d) - pontos(a.d); })[0];
+        g.temRelatorio = !!relat;
+        g.prox = relat ? (gpProxima(relat.d) || (g.vaso && g.vaso.proximo) || '') : '';
         var datas = [g.prox].concat(g.cal.filter(function (i) { return !gpRegistroOcorrencia(i.d); }).map(function (i) { return dataVenc(i.d.validade); })).filter(Boolean).sort();
         g.venc = datas[0] || '';
         g.situacao = situacaoVenc(g.venc);
@@ -1752,7 +1755,7 @@
         var alvo = gpSemOs(g.ref.os) ? '' : String(g.ref.os).toUpperCase();
         p.push({ txt: (ossNr.length > 1 ? 'documentos em ' + ossNr.length + ' lugares no portal (' + ossNr.join(' e ') + ')' : 'documentos com dados diferentes do equipamento'), juntar: true, alvo: alvo });
       }
-      if (g.tag && g.nr13.length && !g.prox) p.push({ txt: 'sem próxima inspeção: o cliente não recebe o aviso de vencimento.' });
+      if (g.tag && g.temRelatorio && !g.prox) p.push({ txt: 'sem próxima inspeção: o cliente não recebe o aviso de vencimento.' });
       var semPrazo = g.cal.filter(function (i) { return !i.d.validade && !gpRegistroOcorrencia(i.d); });
       if (semPrazo.length) p.push({ txt: semPrazo.length + ' certificado(s) sem prazo de notificação.', umAno: semPrazo.map(function (i) { return i.k; }) });
       var errados = g.nr13.filter(function (i) { return tipoPeloNome(i.d.arquivo || '', '') === 'calibracao'; });
@@ -1835,7 +1838,7 @@
           '<div class="gp-f gp-cur"><span class="gp-lab">Categoria</span>' + inp('data-gp-eq="' + gid + '" data-c="categoria" placeholder="' + esc(v.categoria || '') + '"', r.categoria) + '</div>' +
           '<div class="gp-f"><span class="gp-lab">OS</span>' + inp('data-gp-eq="' + gid + '" data-c="os" list="gp-oss" placeholder="ID-0000/2026"', gpSemOs(r.os) ? '' : r.os) + '</div>' +
           '<div class="gp-f"><span class="gp-lab">Inspeção</span>' + inp('data-gp-eq="' + gid + '" data-c="dataInspecao"', dataVenc(r.dataInspecao), '', 'date') + '</div>' +
-          '<div class="gp-f"><span class="gp-lab" title="Data em que o portal avisa o cliente do vencimento (o menor entre exame externo e interno)">Próxima inspeção</span>' + inp('data-gp-eq="' + gid + '" data-c="proximaInspecao"' + (g.prox ? '' : ' class="gp-falta"'), g.prox, '', 'date') + '</div>' +
+          '<div class="gp-f"><span class="gp-lab" title="Data em que o portal avisa o cliente do vencimento (o menor entre exame externo e interno)">Próxima inspeção</span>' + (g.temRelatorio ? inp('data-gp-eq="' + gid + '" data-c="proximaInspecao"' + (g.prox ? '' : ' class="gp-falta"'), g.prox, '', 'date') : '<span class="muted" style="line-height:34px">sem relatório</span>') + '</div>' +
           '<div class="gp-f"><span class="gp-lab">Parecer</span><select data-gp-eq="' + gid + '" data-c="parecer">' + GP_PARECER.concat(r.parecer && GP_PARECER.indexOf(String(r.parecer).toUpperCase()) < 0 ? [r.parecer] : []).map(function (p) { return '<option value="' + esc(p) + '"' + (String(r.parecer || '').toUpperCase() === p.toUpperCase() ? ' selected' : '') + '>' + esc(p || '—') + '</option>'; }).join('') + '</select></div>';
       } else {
         h += '<div class="gp-f gp-larg"><span class="gp-lab">Instrumentos</span><span style="line-height:34px">' + (function () { var nRo = g.cal.filter(function (i) { return gpRegistroOcorrencia(i.d); }).length; return (g.cal.length - nRo) + ' certificado(s) de calibração' + (nRo ? ' · ' + nRo + ' registro(s) de ocorrência' : ''); })() + '</span></div>' +
@@ -1844,7 +1847,7 @@
       return h + '<div class="gp-f gp-sit"><span class="gp-lab">Situação</span>' + chip(g.situacao, g.venc) + '</div></div>';
     }
     function linhaDoc(i) {
-      var d = i.d, k = esc(i.k), cal = i.tipo === 'calibracao';
+      var d = i.d, k = esc(i.k), ro = i.tipo === 'calibracao' && gpRegistroOcorrencia(d), cal = i.tipo === 'calibracao' && !ro;
       var ass = d.assinado ? '<span style="color:var(--ok)" title="' + esc((d.assinado.titular || '') + (d.assinado.em ? ' · ' + data(d.assinado.em) : '')) + '">✓ assinado</span>' : d.antigo ? '<span class="muted">cópia p/ consulta</span>' : '<span class="muted">do sistema</span>';
       return '<tr' + (marcados[i.k] ? ' class="gp-sel"' : '') + '><td class="gp-mk"><input type="checkbox" data-gp-mk="' + k + '"' + (marcados[i.k] ? ' checked' : '') + '></td>' +
         '<td><b>' + esc(i.nome) + '</b><div class="muted gp-arq">' + esc(d.arquivo || d.equipamento || i.k) + '</div></td>' +
@@ -1852,7 +1855,9 @@
         (cal ? '<td>' + inp('data-gp-doc="' + k + '" data-c="numero" placeholder="Nº"', d.numero, '150px') + '</td>' +
             '<td>' + inp('data-gp-doc="' + k + '" data-c="dataInspecao"', dataVenc(d.dataInspecao), '140px', 'date') + '</td>' +
             '<td>' + inp('data-gp-doc="' + k + '" data-c="validade"' + (d.validade ? '' : ' class="gp-falta"'), dataVenc(d.validade), '140px', 'date') + '</td>'
-          : i.tipo === 'nr13' ? '<td></td><td>' + (d.dataInspecao ? data(dataVenc(d.dataInspecao)) : '<span class="muted">—</span>') + '</td><td><span class="muted">na linha da TAG</span></td>'
+          // só o relatório de inspeção tem prazo (na linha da TAG); prontuário, PMTA, livro, RO... não vencem
+          : i.tipo === 'nr13' || ro ? '<td></td><td>' + (d.dataInspecao ? data(dataVenc(d.dataInspecao)) : '<span class="muted">—</span>') + '</td><td><span class="muted">' + (i.tipo === 'nr13' && gpDocProntuario(d.arquivo || d.equipamento) === 'laudo' ? 'na linha da TAG' : 'sem validade') + '</span></td>'
+          : i.tipo !== 'termografia' && i.tipo !== 'spda' ? '<td></td><td>' + inp('data-gp-doc="' + k + '" data-c="dataInspecao"', dataVenc(d.dataInspecao), '140px', 'date') + '</td><td><span class="muted">sem validade</span></td>'
           // termografia, SPDA...: data da inspeção e prazo (próxima inspeção) que o portal usa para avisar o cliente
           : '<td></td><td>' + inp('data-gp-doc="' + k + '" data-c="dataInspecao"', dataVenc(d.dataInspecao), '140px', 'date') + '</td>' +
             '<td>' + inp('data-gp-doc="' + k + '" data-c="proxima" title="Próxima inspeção: o portal avisa o cliente 90 dias antes"', dataVenc(d.proxima), '140px', 'date') + '</td>') +
@@ -1979,7 +1984,7 @@
       $('gp-l-mover').onclick = function () { telaMover(marc()); };
       $('gp-l-umano').onclick = function () { umAno(marc()); };
       $('gp-l-prazo').onclick = function () {
-        var cs = marc().filter(function (k) { return idx[k].tipo === 'calibracao'; });
+        var cs = marc().filter(function (k) { return idx[k].tipo === 'calibracao' && !gpRegistroOcorrencia(idx[k]); });
         if (!cs.length) { toast('Nenhum certificado de calibração entre os marcados.'); return; }
         abrirModal('<h3>Prazo de notificação</h3><p class="muted">Data em que o portal avisa o cliente do vencimento de ' + cs.length + ' certificado(s). O PDF não muda.</p><input type="date" id="gp-pz"><div class="acoes"><button class="btn" id="gp-pz-ok">Aplicar</button><button class="btn sec" id="gp-pz-x">Cancelar</button></div>');
         $('gp-pz-x').onclick = fecharModal;
@@ -1992,7 +1997,7 @@
     }
     function umAno(ks) {
       var o = {}, sem = 0;
-      ks.forEach(function (k) { var d = idx[k]; if (!d || d.tipo !== 'calibracao') return; var c = dataVenc(d.dataInspecao); if (!c) { sem++; return; } o[k] = Object.assign({}, d, { validade: (+c.slice(0, 4) + 1) + c.slice(4) }); });
+      ks.forEach(function (k) { var d = idx[k]; if (!d || d.tipo !== 'calibracao' || gpRegistroOcorrencia(d)) return; var c = dataVenc(d.dataInspecao); if (!c) { sem++; return; } o[k] = Object.assign({}, d, { validade: (+c.slice(0, 4) + 1) + c.slice(4) }); });
       if (sem) toast(sem + ' certificado(s) sem data de calibração ficaram como estavam.');
       if (Object.keys(o).length) gravar(o, Object.keys(o).length + ' prazo(s) de notificação = calibração + 1 ano.');
       else if (!sem) toast('Nenhum certificado de calibração entre os escolhidos.');
