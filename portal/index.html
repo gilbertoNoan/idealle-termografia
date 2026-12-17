@@ -581,7 +581,7 @@
       Object.keys(porServ).map(function (k) {
         return '<div><b>' + esc(nomeServ[k] || k) + '</b><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">' + porServ[k].map(function (x) {
           var rot = x.tipo === 'art' ? 'ART' : x.padraoDe === 'espessura' ? 'Padrão (Medidor de Espessura)' : 'Padrão';
-          return '<div class="os-extra"><b>' + rot + (x.os && !/antigo/i.test(x.os) ? ' · ' + esc(x.os) : '') + '</b>' + botoesIcone(x) + '</div>';
+          return '<div class="os-extra"><b>' + rot + (x.oss && x.oss.length ? ' · ' + esc(x.oss.join(', ')) : x.os && !/antigo/i.test(x.os) ? ' · ' + esc(x.os) : '') + '</b>' + botoesIcone(x) + '</div>';
         }).join('') + '</div></div>';
       }).join('') + '</div></section>';
   }
@@ -876,7 +876,8 @@
       // padrão enviado sem OS aparece em todas as OS do cliente
       var semOs = !x.os || /antigo/i.test(x.os);
       // sem OS (ou "Documentos antigos"): aparece em todas as OS do serviço — vale também para a ART
-      return !semOs ? String(x.os).trim().toUpperCase() === String(cod).trim().toUpperCase() : true;
+      // a mesma ART pode valer para várias OS (oss)
+      return !semOs ? [x.os].concat(x.oss || []).some(function (o) { return String(o || '').trim().toUpperCase() === String(cod).trim().toUpperCase(); }) : true;
     });
   }
   function docsTodos() {

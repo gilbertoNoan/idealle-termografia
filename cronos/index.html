@@ -1418,6 +1418,13 @@
               Object.assign(meta, dadosEquip);
             }
           }
+          // a mesma ART / o mesmo padrão em várias OS: o mesmo PDF enviado para outra OS soma a OS (não tira da anterior)
+          var anterior = antigos[chave];
+          if ((tipoX === 'art' || tipoX === 'padrao') && anterior && (anterior.tipo || 'nr13') === tipoX) {
+            var osReal = function (o) { o = String(o || '').trim().toUpperCase(); return o && !/ANTIGO/.test(o) ? o : ''; };
+            var todasOs = [].concat(anterior.oss || [], [anterior.os, meta.os]).map(osReal).filter(function (o, i2, a2) { return o && a2.indexOf(o) === i2; });
+            if (todasOs.length > 1) meta.oss = todasOs;
+          }
           if (tipoX === 'nr13' && x.tub) { meta.tubulacao = true; tiposEnviados.tubulacao = true; }
           else if (tipoX === 'nr13' && x.tubEscolhido === false) meta.tubulacao = false;
           completarDaOs(empId, meta);
