@@ -492,6 +492,17 @@
       var empId;
       if (VER_COMO) {
         empId = VER_COMO; faixaVerComo();
+        // visualização do sócio: mostra o seletor das unidades ligadas a quem entra nesta empresa
+        estado.unidades = [];
+        try {
+          var qs = await db.collection('portal_usuarios').where('empresaId', '==', VER_COMO).get(), ids = [VER_COMO];
+          qs.forEach(function (d) { (d.data().empresas || []).forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); }); });
+          var qs2 = await db.collection('portal_usuarios').where('empresas', 'array-contains', VER_COMO).get();
+          qs2.forEach(function (d) { [d.data().empresaId].concat(d.data().empresas || []).forEach(function (id) { if (id && ids.indexOf(id) < 0) ids.push(id); }); });
+          if (ids.length > 1) estado.unidades = (await Promise.all(ids.map(function (id) {
+            return db.collection('portal_dados').doc(id).get().then(function (d) { return { id: id, nome: d.exists && d.data().empresa ? d.data().empresa.nome || id : id }; }).catch(function () { return { id: id, nome: id }; });
+          })));
+        } catch (e) { console.warn(e); }
       } else {
         var us = await db.collection('portal_usuarios').doc(u.uid).get();
         // entrada pelo link sem senha: liga este navegador (usuário anônimo) ao link da empresa
@@ -1296,8 +1307,9 @@
       un.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === estado.empId ? ' selected' : '') + '>' + esc(x.nome || x.id) + '</option>'; }).join('') + '</select></label>';
   }
   window.__trocarUnidade = function (id) {
+    if (VER_COMO) { location.href = location.pathname + '?ver_como=' + encodeURIComponent(id); return; }
     try { localStorage.setItem('portal-unidade-' + estado.uid, id); } catch (e) {}
-    location.href = location.pathname + (VER_COMO ? '?ver_como=' + encodeURIComponent(VER_COMO) : '');
+    location.href = location.pathname;
   };
   function cabecalhoCliente(e) {
     var ini = String(e.nome || '?').trim().split(/\s+/).slice(0, 2).map(function (p) { return p.charAt(0); }).join('').toUpperCase();
