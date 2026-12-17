@@ -504,9 +504,24 @@
         }
         if (!us.exists) { await auth.signOut(); return telaEntrar('Esta conta não tem acesso ao Portal do Cliente.'); }
         empId = us.data().empresaId;
+        // várias unidades da mesma empresa com a mesma pessoa: escolhe a unidade aqui, sem entrar de novo
+        var unids = [empId].concat(us.data().empresas || []).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+        estado.unidades = [];
+        if (unids.length > 1) {
+          var escolhida = ''; try { escolhida = localStorage.getItem('portal-unidade-' + u.uid) || ''; } catch (e) {}
+          estado.unidades = (await Promise.all(unids.map(function (id) {
+            return db.collection('portal_acessos').doc(id).get().then(function (a) { return a.exists ? { id: id, nome: a.data().nome || '' } : null; }).catch(function () { return null; });
+          }))).filter(Boolean);
+          await Promise.all(estado.unidades.map(function (x) {
+            return db.collection('portal_dados').doc(x.id).get().then(function (d) { if (d.exists && d.data().empresa && d.data().empresa.nome) x.nome = d.data().empresa.nome; }).catch(function () {});
+          }));
+          if (escolhida && estado.unidades.some(function (x) { return x.id === escolhida; })) empId = escolhida;
+          estado.uid = u.uid;
+        }
       }
       var ac = await db.collection('portal_acessos').doc(empId).get().catch(function (e) { if (VER_COMO && e.code === 'permission-denied') throw new Error('Só os sócios podem ver o portal como o cliente. Entre com a sua conta de sócio.'); throw e; });
       if (VER_COMO && !ac.exists) { var dd0 = await db.collection('portal_dados').doc(empId).get(); ac = { exists: true, data: function () { return { nome: dd0.exists ? ((dd0.data().empresa || {}).nome || '') : '', acessoAteMs: Date.now() + 864e5, semAcesso: true }; } }; }
+      estado.empId = empId;
       estado.acesso = ac.exists ? ac.data() : null;
       if (!estado.acesso) { await auth.signOut(); return telaEntrar('O acesso da sua empresa ainda não foi liberado.'); }
       if (estado.acesso.bloqueado || !estado.acesso.acessoAteMs || estado.acesso.acessoAteMs < Date.now()) return telaEncerrado();
@@ -1271,11 +1286,23 @@
     mail: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>'
   };
   // Cabeçalho do cliente: logo, nome, endereço, CNPJ, contato, telefone e e-mail
+  // seletor de unidade (mesma pessoa cuida de várias unidades da empresa)
+  function seletorUnidade() {
+    var un = estado.unidades || [];
+    if (un.length < 2) return '';
+    return '<label class="unidade-sel" style="display:inline-flex;align-items:center;gap:8px;margin:4px 0 8px;font-size:.9rem"><span class="sub" style="color:var(--sub)">Unidade:</span>' +
+      '<select onchange="window.__trocarUnidade(this.value)" style="background:var(--card,#111827);color:inherit;border:1px solid rgba(148,163,184,.35);border-radius:10px;padding:6px 10px;font:inherit;max-width:100%">' +
+      un.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === estado.empId ? ' selected' : '') + '>' + esc(x.nome || x.id) + '</option>'; }).join('') + '</select></label>';
+  }
+  window.__trocarUnidade = function (id) {
+    try { localStorage.setItem('portal-unidade-' + estado.uid, id); } catch (e) {}
+    location.href = location.pathname + (VER_COMO ? '?ver_como=' + encodeURIComponent(VER_COMO) : '');
+  };
   function cabecalhoCliente(e) {
     var ini = String(e.nome || '?').trim().split(/\s+/).slice(0, 2).map(function (p) { return p.charAt(0); }).join('').toUpperCase();
     var pilula = function (ic, rot, val, mono) { return val ? '<span class="pilula">' + ic + (rot ? '<span class="sub" style="color:var(--sub)">' + rot + '</span>' : '') + '<b' + (mono ? ' class="cnpj"' : '') + '>' + esc(val) + '</b></span>' : ''; };
     return '<section class="cliente"><div class="cli-logo">' + (e.logo ? '<img src="' + esc(e.logo) + '" alt="Logo ' + esc(e.nome) + '">' : '<span>' + esc(ini) + '</span>') + '</div>' +
-      '<div class="cli-dados"><span class="cli-rot">' + IC.predio + ' CLIENTE</span><h1 class="cli-nome">' + esc(e.nome) + '</h1>' +
+      '<div class="cli-dados"><span class="cli-rot">' + IC.predio + ' CLIENTE</span><h1 class="cli-nome">' + esc(e.nome) + '</h1>' + seletorUnidade() +
       // Endereço, CNPJ e contatos ficam guardados no botão "Dados da empresa"
       (function () {
         var pil = pilula(IC.hash, 'CNPJ:', e.cnpj, true) + pilula(IC.pessoa, 'Contato:', e.contato) + pilula(IC.fone, '', e.telefone) + pilula(IC.mail, '', e.email);
@@ -1625,7 +1652,7 @@
   function telaEncerrado() {
     var a = estado.acesso || {}, c = a.contagem || {};
     var bloq = a.bloqueado && !(a.acessoAteMs < Date.now());
-    tela.innerHTML = '<section class="faixa" style="background:linear-gradient(135deg,#2a1608,#111a2e);border-color:#9a3412;padding:26px">' +
+    tela.innerHTML = ((estado.unidades || []).length > 1 ? '<div style="margin-bottom:10px">' + seletorUnidade() + '</div>' : '') + '<section class="faixa" style="background:linear-gradient(135deg,#2a1608,#111a2e);border-color:#9a3412;padding:26px">' +
       '<div style="width:60px;height:60px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:rgba(245,158,11,.16);color:#fbbf24"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>' +
       '<div class="txt" style="flex:1 1 380px"><span style="font-size:13px;color:#fdba74;font-weight:700;letter-spacing:.04em">' + (bloq ? 'ACESSO SUSPENSO' : 'CONTRATO ENCERRADO EM ' + data(a.acessoAte)) + '</span>' +
       '<h1>Seus equipamentos continuam com prazos correndo</h1><p style="margin:0;color:var(--sub);line-height:1.5">O acompanhamento, os prazos e os certificados ficam disponíveis enquanto o contrato estiver ativo. Renove para continuar vendo tudo e não perder nenhum prazo.</p></div>' +

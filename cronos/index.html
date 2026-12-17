@@ -2049,6 +2049,13 @@
     if (LINK_RECENTE[empId] !== undefined && ac.link !== LINK_RECENTE[empId]) ac = Object.assign({}, ac, { link: LINK_RECENTE[empId] });
     var ext = ac.servicosExtras || {};
     var us = cache.portal_usuarios.filter(function (u) { return u.empresaId === empId; });
+    // pessoas de outra unidade da mesma empresa que também veem esta (portal_usuarios.empresas)
+    var usOutras = cache.portal_usuarios.filter(function (u) { return u.empresaId !== empId && (u.empresas || []).indexOf(empId) >= 0; });
+    var nomeEmp = function (id) { var e = porId('empresas', id), a = portalAcesso(id); return (e && e.nome) || (a && a.nome) || id; };
+    // unidades que podem ser ligadas: empresas com acesso ao portal (as de nome parecido primeiro)
+    var primeira = String(c.nome || '').trim().split(/\s+/)[0].toLowerCase();
+    var unidadesPossiveis = cache.portal_acessos.filter(function (a) { return a.id !== empId; }).map(function (a) { return { id: a.id, nome: nomeEmp(a.id) }; })
+      .sort(function (x, y) { var px = String(x.nome).toLowerCase().indexOf(primeira) === 0 ? 0 : 1, py = String(y.nome).toLowerCase().indexOf(primeira) === 0 ? 0 : 1; return px - py || String(x.nome).localeCompare(String(y.nome), 'pt-BR'); });
     var conv = cache.portal_convites.filter(function (x) { return x.empresaId === empId && !x.usado && x.expiraMs > Date.now(); });
     abrirModal('<h3>Portal do Cliente · ' + esc(c.nome) + '</h3>' +
       '<p class="muted">O cliente vê os equipamentos, prazos, certificados e OS (sem valores). Os laudos assinados não vão para o portal. O acesso fecha sozinho depois da data abaixo e o cliente passa a ver só a tela de renovação.</p>' +
@@ -2063,7 +2070,18 @@
       }).join('') + '</div>' +
       '<div class="muted" style="margin-top:8px">No portal: ' + d.vasos.length + ' equipamento(s) NR-13, ' + d.certificados.length + ' certificado(s), ' + d.os.length + ' OS · ' + d.contagem.vencidos + ' vencido(s), ' + d.contagem.vencendo + ' vencendo em 90 dias.</div>' +
       (ac.id ? '<label style="display:flex;gap:6px;align-items:center;margin-top:10px;color:var(--bad)"><input type="checkbox" id="pa-bloq" style="width:auto"' + (ac.bloqueado ? ' checked' : '') + '> Bloquear o acesso desta empresa agora</label>' : '') +
-      (us.length ? '<label>Quem já entra</label><table><tbody>' + us.map(function (u) { return '<tr><td>' + (u.email ? esc(u.email) : '<span class="muted">pelo link sem senha</span>') + '</td><td class="muted">último acesso ' + data(u.ultimoAcesso) + '</td><td style="text-align:right"><button class="btn perigo peq" data-tirar="' + esc(u.id) + '">Tirar acesso</button></td></tr>'; }).join('') + '</tbody></table>' : '') +
+      (us.length || usOutras.length ? '<label>Quem já entra</label><table><tbody>' + us.map(function (u) {
+        var outras = (u.empresas || []).filter(function (id) { return id !== empId; });
+        return '<tr><td>' + (u.email ? esc(u.email) : '<span class="muted">pelo link sem senha</span>') + (outras.length ? '<div class="muted" style="font-size:12px">também vê: ' + outras.map(function (id) { return esc(nomeEmp(id)); }).join(', ') + '</div>' : '') + '</td><td class="muted">último acesso ' + data(u.ultimoAcesso) + '</td><td style="text-align:right;white-space:nowrap">' +
+          (u.email && unidadesPossiveis.length ? '<button class="btn sec peq" data-unidades="' + esc(u.id) + '" type="button">Outras unidades</button> ' : '') +
+          '<button class="btn perigo peq" data-tirar="' + esc(u.id) + '">Tirar acesso</button></td></tr>' +
+          (u.email && unidadesPossiveis.length ? '<tr data-un-painel="' + esc(u.id) + '" style="display:none"><td colspan="3"><div class="card" style="margin:4px 0"><b>Unidades que ' + esc(u.email) + ' vê no portal</b><div class="muted" style="font-size:12px;margin:2px 0 6px">No portal aparece um seletor de unidade; ele troca sem entrar de novo. A unidade desta tela é sempre a principal.</div>' +
+            '<div style="display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto">' + unidadesPossiveis.map(function (x) { return '<label style="display:flex;gap:6px;align-items:center;margin:0;cursor:pointer"><input type="checkbox" style="width:auto" data-un-uid="' + esc(u.id) + '" value="' + esc(x.id) + '"' + (outras.indexOf(x.id) >= 0 ? ' checked' : '') + '> ' + esc(x.nome) + '</label>'; }).join('') + '</div>' +
+            '<div class="acoes" style="margin-top:6px"><button class="btn peq" type="button" data-un-salvar="' + esc(u.id) + '">Salvar unidades</button></div></div></td></tr>' : '');
+      }).join('') + usOutras.map(function (u) {
+        return '<tr><td>' + esc(u.email || '') + '<div class="muted" style="font-size:12px">conta da unidade ' + esc(nomeEmp(u.empresaId)) + '</div></td><td class="muted">último acesso ' + data(u.ultimoAcesso) + '</td><td style="text-align:right"><button class="btn perigo peq" data-tirar-un="' + esc(u.id) + '">Tirar desta unidade</button></td></tr>';
+      }).join('') + '</tbody></table>' : '') +
+      (unidadesPossiveis.length ? '<div class="muted" style="font-size:12px;margin-top:4px">Mesma pessoa cuida de várias unidades? Clique em <b>Outras unidades</b> ao lado do e-mail dela: ela escolhe a unidade dentro do portal, sem entrar de novo.</div>' : '') +
       (conv.length ? '<div class="muted" style="margin-top:8px">Convite pendente para ' + conv.map(function (x) { return esc(x.email) + ' (vale até ' + data(new Date(x.expiraMs).toISOString()) + ')'; }).join(', ') + '</div>' : '') +
       // mais pessoas da mesma empresa: cada uma recebe o seu convite e entra com o próprio e-mail
       '<div class="card" style="margin-top:12px"><b>Adicionar outra pessoa da empresa</b><div class="muted" style="font-size:12px;margin:2px 0 8px">Cada pessoa entra com o e-mail dela e a senha criada aqui. O contato principal acima não muda.</div>' +
@@ -2160,6 +2178,25 @@
     if ($('pa-link-off')) $('pa-link-off').onclick = async function () { if (!confirm('Desligar o link? Quem entrava por ele perde o acesso.')) return; try { await desligarLink(); toast('Link desligado.'); reabrir(); } catch (e) { toast('Erro: ' + e.message); } };
     $('pa-painel').onclick = function () { fecharModal(); telaGestaoPortal(empId); };
     $('pa-salvar').onclick = async function () { try { var sv = await salvar(); toast('Acesso salvo. No portal: ' + (sv.servicosPublicados.join(', ') || 'nenhum serviço') + '.'); fecharModal(); } catch (e) { toast('Erro: ' + e.message); } };
+    $('modal').querySelectorAll('[data-unidades]').forEach(function (b) {
+      b.onclick = function () { var tr = $('modal').querySelector('[data-un-painel="' + b.dataset.unidades + '"]'); if (tr) tr.style.display = tr.style.display === 'none' ? '' : 'none'; };
+    });
+    $('modal').querySelectorAll('[data-un-salvar]').forEach(function (b) {
+      b.onclick = async function () {
+        var uid = b.dataset.unSalvar, lista = [];
+        $('modal').querySelectorAll('[data-un-uid="' + uid + '"]').forEach(function (cb) { if (cb.checked) lista.push(cb.value); });
+        b.disabled = true;
+        try { await banco.atualizar('portal_usuarios', uid, { empresas: lista }); var u0 = cache.portal_usuarios.find(function (u) { return u.id === uid; }); if (u0) u0.empresas = lista; toast(lista.length ? 'Agora vê ' + (lista.length + 1) + ' unidades no portal.' : 'Agora vê só esta unidade.'); telaAcessoPortal(empId); }
+        catch (e) { toast('Erro: ' + e.message); b.disabled = false; }
+      };
+    });
+    $('modal').querySelectorAll('[data-tirar-un]').forEach(function (b) {
+      b.onclick = async function () {
+        var u0 = cache.portal_usuarios.find(function (u) { return u.id === b.dataset.tirarUn; }); if (!u0) return;
+        var lista = (u0.empresas || []).filter(function (id) { return id !== empId; });
+        try { await banco.atualizar('portal_usuarios', u0.id, { empresas: lista }); u0.empresas = lista; toast('Esta unidade saiu do portal dessa pessoa.'); telaAcessoPortal(empId); } catch (e) { toast('Erro: ' + e.message); }
+      };
+    });
     $('modal').querySelectorAll('[data-tirar]').forEach(function (b) {
       b.onclick = async function () {
         if (!confirm('Tirar o acesso deste usuário ao portal?')) return;
@@ -2189,7 +2226,7 @@
         try { await a2.createUserWithEmailAndPassword(email, senha); }
         catch (e) {
           await banco.excluir('portal_convites', token).catch(function () {});
-          if (e.code === 'auth/email-already-in-use') throw new Error('Este e-mail já tem senha no portal. A pessoa pode entrar com a senha que já usa ou clicar em "Esqueci a senha" na tela de entrada.');
+          if (e.code === 'auth/email-already-in-use') throw new Error('Este e-mail já tem senha no portal. Se for de outra unidade da mesma empresa, abra a unidade dele e use "Outras unidades" ao lado do e-mail. Senão, a pessoa entra com a senha que já usa ou clica em "Esqueci a senha".');
           if (e.code === 'auth/weak-password') throw new Error('Senha fraca: use pelo menos 8 caracteres, com letras e números.');
           if (e.code === 'auth/invalid-email') throw new Error('E-mail inválido.');
           throw e;
