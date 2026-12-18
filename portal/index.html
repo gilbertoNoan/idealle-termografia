@@ -295,6 +295,12 @@
   .carregando { text-align: center; color: var(--muted); padding: 18vh 16px; }
   .esconder { display: none !important; }
   @media (max-width: 600px) { h1 { font-size: 22px; } .kpi { flex: 1 1 40%; } .serv { min-height: 0; } }
+  /* Abas da página NR-13 (relatórios / check list) */
+  .abas-nr { display: flex; gap: 6px; margin: 14px 0 4px; border-bottom: 1px solid var(--linha); flex-wrap: wrap; }
+  .aba-nr { padding: 10px 16px; border-radius: 10px 10px 0 0; color: var(--sub); text-decoration: none; font-weight: 700; border: 1px solid transparent; border-bottom: 0; margin-bottom: -1px; }
+  .aba-nr:hover { color: var(--amb-t, #fbbf24); background: rgba(245,158,11,.08); }
+  .aba-nr.ativa { color: var(--amb-t, #fbbf24); background: var(--card); border-color: var(--linha); }
+  .aba-nr .aba-n { font-size: 12px; background: rgba(148,163,184,.18); border-radius: 999px; padding: 1px 8px; margin-left: 4px; color: var(--texto); }
   /* Áreas da planta dentro da OS */
   tr.arealin { cursor: pointer; background: rgba(245,158,11,.06); }
   tr.arealin:hover { background: rgba(245,158,11,.14); }
@@ -591,7 +597,7 @@
         try { sessionStorage.setItem('portal-acesso-' + u.uid, '1'); } catch (e) {}
       }
       // Aberto pelo cartão NR-13 (?pagina=nr13): página só dos relatórios NR-13, como um portal do sistema de relatórios
-      if (PAGINA === 'nr13' || PAGINA === 'tubulacao' || PAGINA === 'desenquadramento' || PAGINA === 'calibracao' || PAGINA === 'spda') telaRelatorios(); else painel();
+      if (PAGINA === 'nr13' || PAGINA === 'tubulacao' || PAGINA === 'desenquadramento' || PAGINA === 'calibracao' || PAGINA === 'spda' || PAGINA === 'checklist') telaRelatorios(); else painel();
     } catch (e) {
       console.error(e);
       // Sem permissão no meio do caminho = o contrato venceu agora ou o acesso foi retirado
@@ -1063,7 +1069,10 @@
   function telaRelatorios(irPara) {
     var d = estado.dados, docs = todosDocs();
     // Tubulação é a página NR-13 só com as linhas de tubulação
-    var soTub = PAGINA === 'tubulacao', soNr13 = PAGINA === 'nr13' || soTub, soCal = PAGINA === 'calibracao', soSpda = PAGINA === 'spda', soDq = PAGINA === 'desenquadramento';
+    var soTub = PAGINA === 'tubulacao', soNr13 = PAGINA === 'nr13' || soTub, soCal = PAGINA === 'calibracao', soSpda = PAGINA === 'spda', soDq = PAGINA === 'desenquadramento', soChk = PAGINA === 'checklist';
+    // Check list NR-13 (exame visual por equipamento, sem prazo): aba da página NR-13
+    var todosNr = todosDocs(), nChk = todosNr.filter(function (x) { return x.tipo === 'checklist'; }).length, nRelNr = todosNr.filter(function (x) { return x.tipo === 'nr13' && !ehTubulacao(x); }).length;
+    if (soChk) docs = docs.filter(function (x) { return x.tipo === 'checklist'; });
     if (soDq) docs = docs.filter(function (x) { return x.tipo === 'desenquadramento' && !x.enquadrado; });
     if (soSpda) docs = docs.filter(function (x) { return x.tipo === 'spda'; });
     if (soNr13) docs = docs.filter(function (x) { return soTub ? ehTubulacao(x) : x.tipo === 'nr13'; });
@@ -1071,7 +1080,7 @@
     var docsPdf = docs.filter(function (x) { return x.tipo !== 'termografia'; });
     var laudos = docs.filter(function (x) { return x.tipo === 'nr13'; });
     var termos = docs.filter(function (x) { return x.tipo === 'termografia'; });
-    var vasos = soCal || soSpda || soDq ? [] : (d.vasos || []).filter(function (v) { return !soTub || docs.some(function (x) { return String(x.tag || '').toUpperCase() === String(v.tag || '').toUpperCase(); }); }), certs = soNr13 || soSpda || soDq ? [] : (d.certificados || []);
+    var vasos = soCal || soSpda || soDq || soChk ? [] : (d.vasos || []).filter(function (v) { return !soTub || docs.some(function (x) { return String(x.tag || '').toUpperCase() === String(v.tag || '').toUpperCase(); }); }), certs = soNr13 || soSpda || soDq || soChk ? [] : (d.certificados || []);
     var docDaTag = function (tag) { tag = String(tag || '').toUpperCase(); return laudos.filter(function (x) { return x.tag === tag; })[0]; };
     // OS: as do Cronos mais as que só aparecem nos documentos liberados
     var oss = (d.os || []).map(function (o) { return { codigo: o.codigo, status: o.status, abertura: o.abertura, servicos: o.servicos || [], descricao: o.descricao }; });
@@ -1079,7 +1088,7 @@
     if (soNr13) oss = oss.filter(function (o) {
       return docs.some(function (x) { return x.os === o.codigo; }) || vasos.some(function (v) { return v.os === o.codigo; }) || o.servicos.some(function (n) { return /NR-13|prontu|PMTA/i.test(n); });
     });
-    if (soDq) oss = oss.filter(function (o) { return docs.some(function (x) { return x.os === o.codigo; }); });
+    if (soDq || soChk) oss = oss.filter(function (o) { return docs.some(function (x) { return x.os === o.codigo; }); });
     if (soSpda) oss = oss.filter(function (o) { return docs.some(function (x) { return x.os === o.codigo; }) || o.servicos.some(function (n) { return /SPDA|para-?raio|5419/i.test(n); }); });
     if (soCal) oss = oss.filter(function (o) {
       return docs.some(function (x) { return x.os === o.codigo; }) || certs.some(function (c) { return c.os === o.codigo; }) || o.servicos.some(function (n) { return /calibra/i.test(n); });
@@ -1125,7 +1134,7 @@
       grupos.sort(function (a, b) { return (porArea ? ((a.area ? 0 : 1) - (b.area ? 0 : 1) || a.area.localeCompare(b.area, 'pt-BR')) : 0) || (a.tag ? 0 : 1) - (b.tag ? 0 : 1) || String(a.tag).localeCompare(String(b.tag), 'pt-BR', { numeric: true }); });
       var linhaDoc = function (x, noGrupo) {
         var v = vasos.filter(function (w) { return w.tag === x.tag; })[0] || {}, p = PARECER[x.parecer || v.parecer];
-        var td = tipoDoc(x), nomeDoc = x.tipo === 'calibracao' ? 'Certificado ' + (x.numero || '') : td.nome;
+        var td = tipoDoc(x), nomeDoc = x.tipo === 'calibracao' ? 'Certificado ' + (x.numero || '') : x.tipo === 'checklist' ? 'Check list NR-13' : td.nome;
         if (x.tipo === 'desenquadramento') return '<tr><td><span class="tagchip"><i class="ok"></i>' + esc(x.tag || 'Sem TAG') + '</span></td><td>' + (x.antigo ? '<b>Laudo de desenquadramento</b><div class="sub" style="word-break:break-all">' + esc(x.arquivo || '') + '</div>' : '<b style="text-transform:uppercase">' + esc(x.equipamento || 'Equipamento') + '</b><div class="sub">' + (x.local ? esc(x.local) + ' · ' : '') + 'P·V ' + (typeof x.pv === 'number' ? String(Math.round(x.pv * 100) / 100).replace('.', ',') : '—') + ' kPa·m³' + (x.fluido ? ' · ' + esc(x.fluido) : '') + '</div>') + '</td><td>' + data(isoDe(x.dataInspecao)) + '</td><td><span class="sub">—</span></td><td>' + (x.enquadrado ? '<span class="chip c-warn">Enquadrado na NR-13</span>' : '<span class="chip c-ok">Não obrigatório</span>') + '</td><td style="text-align:right">' + botoesIcone(x) + '</td></tr>';
         if (x.tipo === 'spda') return '<tr><td><span class="tagchip"><i class="ok"></i>' + esc(x.numero || '—') + '</span></td><td><b style="text-transform:uppercase">' + esc(x.tag || 'Edificação') + '</b><div class="sub">SPDA · NP ' + esc(x.nivelProtecao || '—') + (x.proxima ? ' · próxima inspeção ' + data(x.proxima) : '') + '</div></td><td>' + data(isoDe(x.dataInspecao)) + '</td><td>' + (x.proxima ? data(x.proxima) : '<span class="sub">—</span>') + '</td><td>' + (p ? '<span class="chip ' + p[1] + '">' + p[0] + '</span>' : '<span class="sub">—</span>') + '</td><td style="text-align:right">' + botoesIcone(x) + '</td></tr>';
         return '<tr class="docdatag"><td class="sub" style="padding-left:22px">↳</td>' +
@@ -1169,7 +1178,7 @@
           '<td>' + (pq ? '<span class="chip ' + pq[1] + '">' + pq[0] + '</span>' : '<span class="sub">—</span>') + '</td><td></td></tr>';
         return cab + g.docs.map(function (x) { return linhaDoc(x, true); }).join('');
       }
-      var cabTabela = soDq ? '<th>TAG</th><th>Equipamento</th><th>Avaliação</th><th></th><th>Resultado</th><th style="text-align:right">PDF</th>' : '<th>TAG</th><th>Equipamento</th><th>Inspeção</th><th>Próxima inspeção</th><th>Parecer</th><th style="text-align:right">PDF</th>';
+      var cabTabela = soChk ? '<th>TAG</th><th>Equipamento</th><th>Data do check list</th><th></th><th>Resultado</th><th style="text-align:right">PDF</th>' : soDq ? '<th>TAG</th><th>Equipamento</th><th>Avaliação</th><th></th><th>Resultado</th><th style="text-align:right">PDF</th>' : '<th>TAG</th><th>Equipamento</th><th>Inspeção</th><th>Próxima inspeção</th><th>Parecer</th><th style="text-align:right">PDF</th>';
       var det = '<div class="osdet">' + (linhasOs ? (soCal ? linhasOs : '<div class="tabela"><table><thead><tr>' + cabTabela + '</tr></thead><tbody>' + linhasOs + '</tbody></table></div>')
         : '<p class="vazio" style="margin:0">' + (termo ? 'Os laudos de termografia desta OS abrem no botão abaixo.' : 'Os relatórios desta OS ainda não foram liberados pela IDEALLE.') + '</p>') + '</div>';
       var seta = '<span class="osseta">' + (pdfsOs.length ? 'Ver ' + (porArea ? areasOs.length + ' áreas · ' : '') + (soCal ? pdfsOs.length + ' documento(s)' : plural(grupos.length, 'laudo', 'laudos') + (grupos.length < pdfsOs.length ? ' · ' + pdfsOs.length + ' documentos' : '')) : soCal ? 'Ver certificados' : 'Ver relatórios') + ' <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>';
@@ -1192,8 +1201,14 @@
 
     tela.innerHTML = cabecalhoCliente(d.empresa) +
       '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px"><div><button class="btn sec peq" id="r-voltar" type="button">← Voltar ao painel</button>' +
-      '<h1 style="font-size:24px;margin-top:12px">' + (soDq ? 'NR-13 não obrigatório' : soTub ? 'Tubulações (NR-13)' : soNr13 ? 'Relatórios NR-13' : soCal ? 'Certificados de calibração' : soSpda ? 'Laudos de SPDA (para-raios)' : 'Meus relatórios') + '</h1><span class="sub">' + textoOriginais(docsPdf) + '</span></div>' +
+      '<h1 style="font-size:24px;margin-top:12px">' + (soChk ? 'Check list NR-13' : soDq ? 'NR-13 não obrigatório' : soTub ? 'Tubulações (NR-13)' : soNr13 ? 'Relatórios NR-13' : soCal ? 'Certificados de calibração' : soSpda ? 'Laudos de SPDA (para-raios)' : 'Meus relatórios') + '</h1><span class="sub">' + textoOriginais(docsPdf) + '</span></div>' +
       (docsPdf.length ? '<button class="btn" id="r-zip-todos" type="button">' + iconeBaixar() + '&nbsp;Baixar todos os PDFs (ZIP)</button>' : '') + '</div>' +
+      // abas da página NR-13: relatórios de inspeção e check list (aparece quando há check list liberado)
+      ((soChk || (soNr13 && !soTub)) && nChk ? (function () {
+        var url = function (pg) { return location.pathname + '?pagina=' + pg + (VER_COMO ? '&ver_como=' + encodeURIComponent(VER_COMO) : ''); };
+        var aba = function (pg, rot, n, ativa) { return '<a href="' + url(pg) + '" class="aba-nr' + (ativa ? ' ativa' : '') + '">' + rot + ' <span class="aba-n">' + n + '</span></a>'; };
+        return '<nav class="abas-nr">' + aba('nr13', 'Relatórios de inspeção', nRelNr, !soChk) + aba('checklist', 'Check list NR-13', nChk, soChk) + '</nav>';
+      })() : '') +
       '<div class="rkpis">' + (soCal ? (function () {
         // Validades: certificados publicados mais os registrados na OS que ainda não têm PDF
         var sits = certsPub.filter(function (x) { return !ehRegistroOcorrencia(x); }).map(function (x) { return sitCert(x).sit; }).concat(certs.filter(function (c) { return !certsPub.some(function (x) { return x.os === c.os && x.tag === c.tag && (!c.numero || !x.numero || String(x.numero) === String(c.numero)); }); }).map(function (c) { return c.situacao; }));
@@ -1208,7 +1223,12 @@
           kpi(cv + cp, cv ? 'var(--bad)' : cp ? 'var(--amb-t)' : 'var(--ok)', 'Validades a cuidar', cv + ' vencido(s) · ' + cp + ' vencendo em 90 dias') + '</div>';
       })() :
         kpi(oss.length, 'var(--texto)', 'Ordens de serviço', andamento + ' em andamento · ' + (oss.length - andamento) + ' concluída(s)') +
-        (soDq ? (function () {
+        (soChk ? (function () {
+          var tags = docs.map(function (x) { return String(x.tag || '').toUpperCase(); }).filter(function (t, i, l) { return t && l.indexOf(t) === i; });
+          var nc = docs.filter(function (x) { return x.parecer === 'INAPTO' || x.parecer === 'APTO_COM_RESTRICOES'; }).length;
+          return kpi(tags.length, 'var(--amb-t)', 'Equipamentos verificados', docs.length + ' check list(s) disponível(is)') +
+            kpi(nc, nc ? 'var(--amb-t)' : 'var(--ok)', 'Com observações', nc ? 'equipamentos com ponto a corrigir' : 'nenhum ponto a corrigir apontado');
+        })() : soDq ? (function () {
           return kpi(docs.length, 'var(--ok)', 'Não obrigatórios', 'equipamentos fora do enquadramento da NR-13');
         })() : soSpda ? (function () {
           var ult = ultimosSpda(docs), nNc = ult.reduce(function (t, x) { return t + ((x.detalhe && x.detalhe.ncs) ? x.detalhe.ncs.length : (x.naoConformidades || 0)); }, 0);
@@ -1226,7 +1246,7 @@
       (certsPub.length && !soCal ? '<section class="card" id="rel-calibracao"><div class="tit-sec"><h2>' + IC_VASO + ' CERTIFICADOS DE CALIBRAÇÃO (' + certsPub.length + ')</h2></div>' + blocosCalPorTag(certsPub.map(docCal), true) + '</section>' : '');
 
     $('r-voltar').onclick = function () {
-      if (soNr13 || soCal || soDq) { location.href = location.pathname + (VER_COMO ? '?ver_como=' + encodeURIComponent(VER_COMO) : ''); return; } // página aberta pelo cartão do serviço: volta ao painel do portal
+      if (soNr13 || soCal || soDq || soChk) { location.href = location.pathname + (VER_COMO ? '?ver_como=' + encodeURIComponent(VER_COMO) : ''); return; } // página aberta pelo cartão do serviço: volta ao painel do portal
       painel(); window.scrollTo(0, 0);
     };
     tela.querySelectorAll('.oscab').forEach(function (c) {
