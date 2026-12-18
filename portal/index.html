@@ -1357,7 +1357,7 @@
       sec('empresa', 'Dados da empresa', lin('Empresa', e.nome) + lin('CNPJ', e.cnpj) + lin('Endereço', e.endereco) + lin('Contato', e.contato) + lin('Telefone', e.telefone) + lin('E-mail', e.email) +
         '<a class="btn sec peq" target="_blank" rel="noopener" href="' + esc(pedirProposta('Olá! Sou da ' + (e.nome || 'empresa') + ' e preciso corrigir os dados da empresa no Portal do Cliente IDEALLE: ')) + '">Algum dado errado? Avise a IDEALLE</a>') +
       ((estado.unidades || []).length > 1 ? sec('unidade', 'Unidade', '<p class="muted" style="margin:0">Você cuida de mais de uma unidade. Escolha qual quer ver:</p>' + seletorUnidade()) : '') +
-      sec('pessoas', 'Pessoas com acesso', VER_COMO ? '<p class="muted" style="margin:0">Visualização do sócio: aqui o cliente vê quem tem acesso e convida até ' + MAX_CONVIDADOS + ' pessoas da empresa (cada uma com o próprio e-mail e senha). Esses acessos só abrem o portal desta empresa. No Cronos você vê e tira o acesso de qualquer pessoa.</p>' :
+      sec('pessoas', 'Pessoas com acesso', VER_COMO ? '<p class="muted" style="margin:0">Visualização do sócio: aqui o cliente vê quem tem acesso e pede à IDEALLE acesso para outras pessoas (até ' + MAX_CONVIDADOS + ' pedidos em aberto). Os pedidos aparecem no Cronos, no Portal do Cliente da empresa, para você aprovar.</p>' :
         anonimo ? '<p class="muted" style="margin:0">Entrando pelo link sem senha não dá para convidar pessoas.</p>' : '<div id="cfg-pessoas" class="muted">Carregando…</div>') +
       sec('contrato', 'Contrato e serviços', lin('Acesso ao portal até', a.acessoAte ? data(a.acessoAte) : '') + lin('Serviços contratados', contratados.join(', ') || '—') +
         '<a class="btn sec peq" target="_blank" rel="noopener" href="' + esc(pedirProposta('Olá! Sou da ' + (e.nome || 'empresa') + ' e quero falar sobre o contrato do Portal do Cliente IDEALLE (acesso até ' + (a.acessoAte ? data(a.acessoAte) : '—') + ').')) + '">Renovar ou contratar serviços</a>') +
@@ -1389,95 +1389,65 @@
     if (document.getElementById('cfg-pessoas')) carregarPessoas();
     if (secao) setTimeout(function () { var d = painelCfg.querySelector('[data-sec="' + secao + '"]'); if (d && d.scrollIntoView) d.scrollIntoView({ block: 'nearest' }); }, 250);
   }
-  // Pessoas da empresa com acesso + convites do cliente (até 3 vagas: portal_vagas/<empresa>_<n>)
+  // Pessoas da empresa com acesso + pedidos de acesso à IDEALLE (os sócios aprovam no Cronos; até 3 pedidos em aberto)
   async function carregarPessoas() {
     var alvo = document.getElementById('cfg-pessoas'); if (!alvo) return;
     var empId = estado.empId, eu = auth.currentUser;
     try {
       var qu = await db.collection('portal_usuarios').where('empresaId', '==', empId).get(), usuarios = {};
       qu.forEach(function (d) { usuarios[d.id] = d.data(); });
-      var qv = await db.collection('portal_vagas').where('empresaId', '==', empId).get(), vagas = [];
-      qv.forEach(function (d) { vagas.push(Object.assign({ id: d.id }, d.data())); });
-      // situação de cada vaga pelo convite dela
-      await Promise.all(vagas.map(function (v) {
-        return db.collection('portal_convites').doc(v.convite).get().then(function (c) {
-          var cv = c.exists ? c.data() : null;
-          v.situacao = !cv ? 'livre' : cv.usado ? (usuarios[cv.uid] ? 'ativa' : 'livre') : cv.expiraMs > Date.now() ? 'pendente' : 'vencida';
-          v.uid = cv && cv.uid; v.expiraMs = cv && cv.expiraMs; v.nome = cv && cv.contatoNome;
-        }).catch(function () { v.situacao = 'livre'; });
-      }));
-      // vagas que já ficaram livres (convite vencido/cancelado ou pessoa sem acesso) são liberadas
-      var soltas = vagas.filter(function (v) { return v.situacao === 'livre' || v.situacao === 'vencida'; });
-      await Promise.all(soltas.map(function (v) { return db.collection('portal_vagas').doc(v.id).delete().catch(function () {}); }));
-      vagas = vagas.filter(function (v) { return soltas.indexOf(v) < 0; });
-      var usadas = vagas.length, livres = MAX_CONVIDADOS - usadas;
+      var pedidos = [];
+      try { var qp = await db.collection('portal_pedidos').where('empresaId', '==', empId).get(); qp.forEach(function (d) { pedidos.push(Object.assign({ id: d.id }, d.data())); }); } catch (e) { console.warn(e); }
+      pedidos.sort(function (a, b) { return (b.criadoEm || '') < (a.criadoEm || '') ? -1 : 1; });
+      var abertos = pedidos.filter(function (p) { return p.situacao === 'pendente'; });
+      var recentes = pedidos.filter(function (p) { return p.situacao !== 'pendente'; }).slice(0, 3);
       var ids = Object.keys(usuarios).sort(function (x, y) { return (usuarios[x].criadoEm || '') < (usuarios[y].criadoEm || '') ? -1 : 1; });
+      var SIT = { aprovado: 'aprovado pela IDEALLE', recusado: 'não aprovado' };
       var html = '<div class="muted" style="font-size:.85rem">Quem entra no portal desta empresa:</div>' + ids.map(function (id) {
-        var x = usuarios[id], minha = id === eu.uid, convidadoMeu = x.convidadoPor === eu.uid;
-        return '<div class="cfg-pessoa"><div><b>' + esc(x.email || 'link sem senha') + '</b>' + (minha ? ' <span class="muted">(você)</span>' : '') +
-          '<small>' + (x.ultimoAcesso ? 'último acesso ' + data(x.ultimoAcesso) : 'ainda não entrou') + (x.convidadoPor ? ' · convidado pela empresa' : '') + '</small></div>' +
-          (convidadoMeu && !minha ? '<button class="btn sec peq" type="button" data-rem="' + esc(id) + '">Remover</button>' : '') + '</div>';
+        var x = usuarios[id];
+        return '<div class="cfg-pessoa"><div><b>' + esc(x.email || 'link sem senha') + '</b>' + (id === eu.uid ? ' <span class="muted">(você)</span>' : '') +
+          '<small>' + (x.ultimoAcesso ? 'último acesso ' + data(x.ultimoAcesso) : 'ainda não entrou') + '</small></div></div>';
       }).join('') +
-        vagas.filter(function (v) { return v.situacao === 'pendente'; }).map(function (v) {
-          return '<div class="cfg-pessoa"><div><b>' + esc(v.email) + '</b><small>convite enviado · vale até ' + new Date(v.expiraMs).toLocaleDateString('pt-BR') + '</small></div>' +
-            (v.convidadoPor === eu.uid ? '<button class="btn sec peq" type="button" data-cancelar="' + esc(v.id) + '">Cancelar</button>' : '') + '</div>';
-        }).join('') +
-        '<b style="margin-top:8px">Convidar pessoas da empresa</b><div style="display:flex;align-items:center;gap:10px"><span class="vagas">' +
-        [1, 2, 3].map(function (n) { return '<i class="' + (n <= usadas ? 'usada' : '') + '"></i>'; }).join('') + '</span><span class="muted" style="font-size:.85rem">' + usadas + ' de ' + MAX_CONVIDADOS + ' convites usados</span></div>' +
-        (livres > 0 ? '<form id="cfg-conv" style="display:flex;flex-direction:column;gap:8px"><label>Nome<input type="text" id="cc-nome" autocomplete="off"></label>' +
-          '<label>E-mail da pessoa<input type="email" id="cc-email" autocomplete="off" required placeholder="pessoa@empresa.com.br"></label>' +
-          '<div><button class="btn peq" type="submit">Gerar convite</button></div><div class="erro" id="cc-erro" style="margin:0"></div><div id="cc-res"></div></form>' +
-          '<p class="muted" style="margin:0;font-size:.8rem">A pessoa recebe um link, cria a senha dela e entra com o próprio e-mail. O convite vale 7 dias.</p>'
-          : '<p class="muted" style="margin:0">Os ' + MAX_CONVIDADOS + ' convites já estão em uso. Remova alguém que você convidou ou cancele um convite para liberar. Para mais pessoas, fale com a IDEALLE.</p>');
+        (abertos.length || recentes.length ? '<b style="margin-top:8px">Pedidos de acesso</b>' + abertos.concat(recentes).map(function (p) {
+          return '<div class="cfg-pessoa"><div><b>' + esc(p.nome || p.email) + '</b><small>' + esc(p.email) + ' · ' + (p.situacao === 'pendente' ? 'aguardando a IDEALLE' : SIT[p.situacao] || p.situacao) + ' · ' + data(p.criadoEm) + '</small></div>' +
+            (p.situacao === 'pendente' && p.pedidoPor === eu.uid ? '<button class="btn sec peq" type="button" data-cancelar="' + esc(p.id) + '">Cancelar</button>' : '') + '</div>';
+        }).join('') : '') +
+        '<b style="margin-top:8px">Precisa de acesso para outra pessoa?</b>' +
+        (abertos.length < MAX_CONVIDADOS ?
+          '<button class="btn peq" type="button" id="cfg-pedir-abrir" style="align-self:flex-start">Pedir acesso à IDEALLE</button>' +
+          '<form id="cfg-pedido" style="display:none;flex-direction:column;gap:8px"><label>Nome da pessoa<input type="text" id="cp-nome" autocomplete="off" required></label>' +
+          '<label>E-mail da pessoa<input type="email" id="cp-email" autocomplete="off" required placeholder="pessoa@empresa.com.br"></label>' +
+          '<label>Cargo / função (opcional)<input type="text" id="cp-cargo" autocomplete="off"></label>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn peq" type="submit">Enviar pedido</button><button class="btn sec peq" type="button" id="cp-voltar">Cancelar</button></div><div class="erro" id="cp-erro" style="margin:0"></div></form>' +
+          '<p class="muted" style="margin:0;font-size:.8rem">A IDEALLE confere o pedido e libera o acesso. A pessoa recebe o login dela por e-mail ou WhatsApp.</p>'
+          : '<p class="muted" style="margin:0">Já há ' + MAX_CONVIDADOS + ' pedidos aguardando a IDEALLE. Aguarde a resposta ou cancele um pedido.</p>') +
+        '<div id="cp-res"></div>';
       alvo.className = ''; alvo.innerHTML = html;
-      alvo.querySelectorAll('[data-rem]').forEach(function (b) {
-        b.onclick = async function () {
-          if (!confirm('Tirar o acesso desta pessoa ao portal?')) return;
-          b.disabled = true;
-          try {
-            await db.collection('portal_usuarios').doc(b.dataset.rem).delete();
-            var v = vagas.filter(function (v) { return v.uid === b.dataset.rem; })[0];
-            if (v) await db.collection('portal_vagas').doc(v.id).delete().catch(function () {});
-            carregarPessoas();
-          } catch (e) { alert('Não foi possível remover: ' + msgErro(e)); b.disabled = false; }
-        };
-      });
+      var ab = document.getElementById('cfg-pedir-abrir'), fp = document.getElementById('cfg-pedido');
+      if (ab) ab.onclick = function () { ab.style.display = 'none'; fp.style.display = 'flex'; $('cp-nome').focus(); };
+      if (document.getElementById('cp-voltar')) $('cp-voltar').onclick = function () { fp.style.display = 'none'; ab.style.display = ''; };
       alvo.querySelectorAll('[data-cancelar]').forEach(function (b) {
         b.onclick = async function () {
-          var v = vagas.filter(function (v) { return v.id === b.dataset.cancelar; })[0]; if (!v) return;
           b.disabled = true;
-          try { await db.collection('portal_convites').doc(v.convite).delete(); await db.collection('portal_vagas').doc(v.id).delete(); carregarPessoas(); }
+          try { await db.collection('portal_pedidos').doc(b.dataset.cancelar).delete(); carregarPessoas(); }
           catch (e) { alert('Não foi possível cancelar: ' + msgErro(e)); b.disabled = false; }
         };
       });
-      var fc = document.getElementById('cfg-conv');
-      if (fc) fc.onsubmit = async function (ev) {
+      if (fp) fp.onsubmit = async function (ev) {
         ev.preventDefault();
-        var email = $('cc-email').value.trim().toLowerCase(), nome = $('cc-nome').value.trim(); $('cc-erro').textContent = '';
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $('cc-erro').textContent = 'Informe um e-mail válido.'; return; }
-        if (ids.some(function (id) { return String(usuarios[id].email || '').toLowerCase() === email; }) || vagas.some(function (v) { return v.situacao === 'pendente' && String(v.email).toLowerCase() === email; })) { $('cc-erro').textContent = 'Esta pessoa já tem acesso ou já tem um convite.'; return; }
-        var ocupadas = vagas.map(function (v) { return v.vaga; }), n = [1, 2, 3].filter(function (k) { return ocupadas.indexOf(k) < 0; })[0];
-        if (!n) { $('cc-erro').textContent = 'Os 3 convites já estão em uso.'; return; }
-        var bt = fc.querySelector('button'); bt.disabled = true;
+        var email = $('cp-email').value.trim().toLowerCase(), nome = $('cp-nome').value.trim(), cargo = $('cp-cargo').value.trim(); $('cp-erro').textContent = '';
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $('cp-erro').textContent = 'Informe um e-mail válido.'; return; }
+        if (ids.some(function (id) { return String(usuarios[id].email || '').toLowerCase() === email; })) { $('cp-erro').textContent = 'Esta pessoa já tem acesso.'; return; }
+        if (abertos.some(function (p) { return String(p.email).toLowerCase() === email; })) { $('cp-erro').textContent = 'Já existe um pedido para este e-mail.'; return; }
+        var bt = fp.querySelector('button[type=submit]'); bt.disabled = true;
         try {
-          var ALF = 'abcdefghjkmnpqrstuvwxyz23456789', rb = new Uint8Array(10); crypto.getRandomValues(rb);
-          var token = Array.prototype.map.call(rb, function (x) { return ALF[x % ALF.length]; }).join(''), agoraIso = new Date().toISOString();
-          var vagaId = empId + '_' + n, lote = db.batch();
-          lote.set(db.collection('portal_convites').doc(token), { empresaId: empId, empresaNome: (estado.dados.empresa || {}).nome || '', email: email, contatoNome: nome, expiraMs: Date.now() + 7 * 864e5, usado: false, criadoEm: agoraIso, convidadoPor: eu.uid, vaga: n });
-          lote.set(db.collection('portal_vagas').doc(vagaId), { empresaId: empId, vaga: n, convite: token, email: email, convidadoPor: eu.uid, criadoEm: agoraIso });
-          await lote.commit();
-          var link = 'https://portal.ideallesp.com.br/c/' + token, emp = (estado.dados.empresa || {}).nome || 'empresa';
-          var msg = 'Olá' + (nome ? ', ' + nome.split(' ')[0] : '') + '! Liberei para você o acesso ao Portal do Cliente IDEALLE da ' + emp + ', onde ficam os laudos, os prazos e os certificados dos nossos equipamentos.\n\nAbra o link abaixo e crie a sua senha (vale 7 dias):\n' + link + '\n\nSeu login será: ' + email;
+          await db.collection('portal_pedidos').add({ empresaId: empId, nome: nome.slice(0, 140), email: email, cargo: cargo.slice(0, 140), pedidoPor: eu.uid, pedidoPorEmail: eu.email || '', criadoEm: new Date().toISOString(), situacao: 'pendente' });
           await carregarPessoas();
-          var res = document.getElementById('cc-res') || document.getElementById('cfg-pessoas');
-          var caixa = document.createElement('div'); caixa.className = 'card'; caixa.style.marginTop = '10px'; caixa.style.padding = '12px';
-          caixa.innerHTML = '<b>Convite criado para ' + esc(email) + '</b><textarea class="cfg-msg" readonly>' + esc(msg) + '</textarea>' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><a class="btn peq" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(msg) + '">Enviar no WhatsApp</a>' +
-            '<a class="btn sec peq" href="mailto:' + esc(email) + '?subject=' + encodeURIComponent('Acesso ao Portal do Cliente IDEALLE') + '&body=' + encodeURIComponent(msg) + '">Enviar por e-mail</a>' +
-            '<button class="btn sec peq" type="button" data-copiar>Copiar</button></div>';
-          caixa.querySelector('[data-copiar]').onclick = function () { navigator.clipboard.writeText(msg).then(function () { caixa.querySelector('[data-copiar]').textContent = 'Copiado'; }); };
-          document.getElementById('cfg-pessoas').appendChild(caixa);
-        } catch (e) { $('cc-erro').textContent = e && e.code === 'permission-denied' ? 'Este e-mail não pode ser convidado pelo portal. Se a pessoa precisa de acesso, fale com a IDEALLE.' : 'Não foi possível criar o convite: ' + msgErro(e); bt.disabled = false; }
+          var emp = (estado.dados.empresa || {}).nome || 'empresa';
+          var res = document.getElementById('cp-res');
+          if (res) res.innerHTML = '<div class="card" style="margin-top:10px;padding:12px"><b>Pedido enviado à IDEALLE</b><p class="muted" style="margin:4px 0 8px">Assim que for aprovado, ' + esc(nome || email) + ' recebe o acesso.</p>' +
+            '<a class="btn sec peq" target="_blank" rel="noopener" href="' + esc(pedirProposta('Olá! Sou da ' + emp + ' e pedi no Portal do Cliente acesso para ' + (nome ? nome + ' (' + email + ')' : email) + '. Podem liberar?')) + '">Avisar a IDEALLE no WhatsApp (opcional)</a></div>';
+        } catch (e) { $('cp-erro').textContent = 'Não foi possível enviar o pedido: ' + msgErro(e); bt.disabled = false; }
       };
     } catch (e) {
       console.warn(e);
