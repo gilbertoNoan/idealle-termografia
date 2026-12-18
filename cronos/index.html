@@ -618,9 +618,9 @@
   // ===================== BANCO DE DADOS =====================
   // Duas implementações com a mesma interface: Firestore (real) e local (modo de teste no navegador).
   var COLECOES = ['empresas', 'propostas', 'ordens', 'faturas', 'modelos', 'contas', 'lancamentos', 'config'];
-  var cache = { empresas: [], propostas: [], ordens: [], faturas: [], modelos: [], contas: [], lancamentos: [], config: [], portal_acessos: [], portal_convites: [], portal_usuarios: [] };
+  var cache = { empresas: [], propostas: [], ordens: [], faturas: [], modelos: [], contas: [], lancamentos: [], config: [], portal_acessos: [], portal_convites: [], portal_usuarios: [], portal_pedidos: [] };
   // Portal do Cliente: lidas à parte, sem aviso de erro enquanto as regras novas do banco não forem publicadas
-  var COLECOES_PORTAL = ['portal_acessos', 'portal_convites', 'portal_usuarios'];
+  var COLECOES_PORTAL = ['portal_acessos', 'portal_convites', 'portal_usuarios', 'portal_pedidos'];
   var banco = null;
 
   function bancoFirestore(db) {
@@ -958,6 +958,7 @@
     var acs = cache.portal_acessos;
     var kp = [
       ['Clientes com acesso', acs.filter(function (a) { return !a.bloqueado && (!a.acessoAte || a.acessoAte >= hoje()); }).length],
+      ['Pedidos de acesso dos clientes', cache.portal_pedidos.filter(function (p) { return p.situacao === 'pendente'; }).length],
       ['Convites sem resposta', cache.portal_convites.filter(function (c) { return !c.usado && c.expiraMs > Date.now(); }).length],
       ['Contrato vence em 90 dias', acs.filter(function (a) { return a.acessoAte && a.acessoAte >= hoje() && a.acessoAte <= somarDias(hoje(), 90); }).length],
       ['Contrato encerrado', acs.filter(function (a) { return a.acessoAte && a.acessoAte < hoje(); }).length]
@@ -969,7 +970,7 @@
         var d = dadosPortal(l.c.id), us = cache.portal_usuarios.filter(function (u) { return u.empresaId === l.c.id; });
         var ult = us.map(function (u) { return u.ultimoAcesso || ''; }).sort().pop();
         var svs = PORTAL_SERVICOS.filter(function (s) { return d.servicos[s[0]]; }).map(function (s) { return '<span class="tag t-blue" style="margin:1px">' + esc(s[1].split(' (')[0]) + '</span>'; }).join('') || '<span class="muted">—</span>';
-        return '<tr class="clicavel" data-portal="' + l.c.id + '"><td><b>' + esc(l.c.nome) + '</b><div class="muted">' + l.n + ' OS · ' + us.length + ' usuário(s) no portal</div></td><td>' + svs + '</td><td>' + (l.ac ? data(l.ac.acessoAte) : '—') + '</td><td><span class="tag ' + l.st[1] + '">' + l.st[0] + '</span></td><td>' + (ult ? data(ult) : '—') + '</td><td style="text-align:right;white-space:nowrap"><button class="btn peq sec" data-vercomo="' + l.c.id + '" title="Abrir o portal como este cliente vê (só leitura)">👁 Ver como cliente</button> <button class="btn peq sec" data-painel="' + l.c.id + '" title="Equipamentos, documentos, datas e prazos que o cliente vê, para editar">📋 Painel do portal</button> <button class="btn peq' + (l.ac ? ' sec' : '') + '">' + (l.ac ? 'Gerenciar' : 'Enviar acesso') + '</button></td></tr>';
+        return '<tr class="clicavel" data-portal="' + l.c.id + '"><td><b>' + esc(l.c.nome) + '</b>' + (function () { var np = cache.portal_pedidos.filter(function (p) { return p.empresaId === l.c.id && p.situacao === 'pendente'; }).length; return np ? ' <span class="tag t-warn" style="margin-left:4px">' + np + ' pedido(s) de acesso</span>' : ''; })() + '<div class="muted">' + l.n + ' OS · ' + us.length + ' usuário(s) no portal</div></td><td>' + svs + '</td><td>' + (l.ac ? data(l.ac.acessoAte) : '—') + '</td><td><span class="tag ' + l.st[1] + '">' + l.st[0] + '</span></td><td>' + (ult ? data(ult) : '—') + '</td><td style="text-align:right;white-space:nowrap"><button class="btn peq sec" data-vercomo="' + l.c.id + '" title="Abrir o portal como este cliente vê (só leitura)">👁 Ver como cliente</button> <button class="btn peq sec" data-painel="' + l.c.id + '" title="Equipamentos, documentos, datas e prazos que o cliente vê, para editar">📋 Painel do portal</button> <button class="btn peq' + (l.ac ? ' sec' : '') + '">' + (l.ac ? 'Gerenciar' : 'Enviar acesso') + '</button></td></tr>';
       }).join('') + '</tbody></table>';
   }
 
@@ -2091,7 +2092,14 @@
       (unidadesPossiveis.length ? '<div class="muted" style="font-size:12px;margin-top:4px">Mesma pessoa cuida de várias unidades? Clique em <b>Outras unidades</b> ao lado do e-mail dela: ela escolhe a unidade dentro do portal, sem entrar de novo.</div>' : '') +
       (conv.length ? '<div class="muted" style="margin-top:8px">Convite pendente para ' + conv.map(function (x) { return esc(x.email) + ' (vale até ' + data(new Date(x.expiraMs).toISOString()) + ')'; }).join(', ') + '</div>' : '') +
       // mais pessoas da mesma empresa: cada uma recebe o seu convite e entra com o próprio e-mail
-      '<div class="card" style="margin-top:12px"><b>Adicionar outra pessoa da empresa</b><div class="muted" style="font-size:12px;margin:2px 0 8px">Cada pessoa entra com o e-mail dela e a senha criada aqui. O contato principal acima não muda.</div>' +
+      (function () {
+        var ps = cache.portal_pedidos.filter(function (p) { return p.empresaId === empId && p.situacao === 'pendente'; });
+        if (!ps.length) return '';
+        return '<div class="card" style="margin-top:12px;border-color:var(--warn,#f59e0b)"><b>Pedidos de acesso do cliente (' + ps.length + ')</b><div class="muted" style="font-size:12px;margin:2px 0 8px">O cliente pediu pelo portal. Aprovar preenche o quadro abaixo para você criar o acesso com senha.</div><table><tbody>' +
+          ps.map(function (p) { return '<tr><td><b>' + esc(p.nome || '') + '</b> ' + esc(p.email) + (p.cargo ? '<div class="muted" style="font-size:12px">' + esc(p.cargo) + '</div>' : '') + '<div class="muted" style="font-size:12px">pedido por ' + esc(p.pedidoPorEmail || '') + ' em ' + data(p.criadoEm) + '</div></td>' +
+            '<td style="text-align:right;white-space:nowrap"><button class="btn peq" type="button" data-ped-ok="' + esc(p.id) + '">Aprovar</button> <button class="btn perigo peq" type="button" data-ped-nao="' + esc(p.id) + '">Recusar</button></td></tr>'; }).join('') + '</tbody></table></div>';
+      })() +
+      '<div class="card" style="margin-top:12px" id="pa-np-card"><b>Adicionar outra pessoa da empresa</b><div class="muted" style="font-size:12px;margin:2px 0 8px">Cada pessoa entra com o e-mail dela e a senha criada aqui. O contato principal acima não muda.</div>' +
       '<div class="linha"><div><label>Nome</label><input id="pa-np-nome"></div><div><label>E-mail</label><input id="pa-np-email" type="email" placeholder="pessoa@empresa.com.br"></div><div><label>WhatsApp</label><input id="pa-np-whats" inputmode="tel"></div></div>' +
       '<div class="linha" style="margin-top:6px"><div><label>Senha (criada por você)</label><div style="display:flex;gap:6px"><input id="pa-np-senha" value="' + esc(gerarSenhaPortal()) + '" autocomplete="off" spellcheck="false" style="font-family:monospace"><button class="btn sec peq" type="button" id="pa-np-nova" title="Gerar outra senha">↻</button></div></div></div>' +
       '<div class="acoes" style="margin-top:8px"><button class="btn" id="pa-np-criar" type="button">Criar acesso com esta senha</button><button class="btn sec" id="pa-np-convite" type="button">Mandar convite (a pessoa cria a senha)</button></div><div id="pa-np-res"></div></div>' +
@@ -2261,6 +2269,26 @@
         '<button class="btn sec" type="button" data-copiar-conv>Copiar mensagem</button></div></div>';
       alvo.querySelector('[data-copiar-conv]').onclick = function () { navigator.clipboard.writeText(alvo.querySelector('textarea').value).then(function () { toast('Mensagem copiada.'); }); };
     }
+    var pedidoEmAprovacao = null;
+    function pedidosAprovados(email) {
+      cache.portal_pedidos.filter(function (p) { return p.empresaId === empId && p.situacao === 'pendente' && String(p.email).toLowerCase() === String(email).toLowerCase(); })
+        .forEach(function (p) { p.situacao = 'aprovado'; banco.atualizar('portal_pedidos', p.id, { situacao: 'aprovado', respondidoEm: agora() }).catch(function () {}); });
+    }
+    $('modal').querySelectorAll('[data-ped-ok]').forEach(function (b) {
+      b.onclick = function () {
+        var p = cache.portal_pedidos.find(function (x) { return x.id === b.dataset.pedOk; }); if (!p) return;
+        pedidoEmAprovacao = p; $('pa-np-nome').value = p.nome || ''; $('pa-np-email').value = p.email || '';
+        $('pa-np-card').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('pa-np-whats').focus();
+        toast('Confira, coloque o WhatsApp se quiser e clique em "Criar acesso com esta senha".');
+      };
+    });
+    $('modal').querySelectorAll('[data-ped-nao]').forEach(function (b) {
+      b.onclick = async function () {
+        if (!confirm('Recusar este pedido de acesso? O cliente vê como "não aprovado".')) return;
+        try { await banco.atualizar('portal_pedidos', b.dataset.pedNao, { situacao: 'recusado', respondidoEm: agora() }); var p = cache.portal_pedidos.find(function (x) { return x.id === b.dataset.pedNao; }); if (p) p.situacao = 'recusado'; toast('Pedido recusado.'); telaAcessoPortal(empId); }
+        catch (e) { toast('Erro: ' + e.message); }
+      };
+    });
     $('pa-np-nova').onclick = function () { $('pa-np-senha').value = gerarSenhaPortal(); };
     if ($('pa-senha-nova')) $('pa-senha-nova').onclick = function () { $('pa-senha').value = gerarSenhaPortal(); };
     $('pa-np-criar').onclick = async function () {
@@ -2272,7 +2300,7 @@
       if (v.bloqueado) { toast('Desmarque o bloqueio para criar o acesso.'); return; }
       if (v.acessoAte < hoje()) { toast('A data do contrato já passou: ajuste o "Acesso até".'); return; }
       var bt = this; bt.disabled = true;
-      try { await criarAcessoComSenha(email, nome, senha); caixaSenha($('pa-np-res'), email, nome, whats, senha); toast('Acesso criado para ' + email + '.'); }
+      try { await criarAcessoComSenha(email, nome, senha); pedidosAprovados(email); caixaSenha($('pa-np-res'), email, nome, whats, senha); toast('Acesso criado para ' + email + '.'); }
       catch (e) { toast('Erro: ' + e.message); }
       bt.disabled = false;
     };
@@ -2294,7 +2322,7 @@
       var v = lerForm();
       if (v.bloqueado) { toast('Desmarque o bloqueio para enviar o convite.'); return; }
       if (v.acessoAte < hoje()) { toast('A data do contrato já passou: ajuste o "Acesso até".'); return; }
-      try { caixaConvite($('pa-np-res'), email, nome, whats, await criarConvite(email, nome)); toast('Convite criado para ' + email + '.'); }
+      try { caixaConvite($('pa-np-res'), email, nome, whats, await criarConvite(email, nome)); pedidosAprovados(email); toast('Convite criado para ' + email + '.'); }
       catch (e) { toast('Erro: ' + e.message); }
     };
     $('pa-enviar').onclick = async function () {
