@@ -1140,7 +1140,13 @@
   function selTipo(attr, v) {
     return '<select ' + attr + ' style="min-width:190px;width:auto"><option value="nr13"' + (v === 'nr13' ? ' selected' : '') + '>Relatório NR-13</option><option value="tub"' + (v === 'tub' ? ' selected' : '') + '>Relatório de tubulação</option><option value="desenq"' + (v === 'desenq' ? ' selected' : '') + '>NR-13 não obrigatório</option><option value="art"' + (v === 'art' ? ' selected' : '') + '>ART da OS</option><option value="padrao"' + (v === 'padrao' ? ' selected' : '') + '>Padrão da calibração (PSV e PI)</option><option value="padraoesp"' + (v === 'padraoesp' ? ' selected' : '') + '>Padrão (Medidor de Espessura)</option><option value="pi"' + (v === 'pi' ? ' selected' : '') + '>Certificado · Manômetro</option><option value="psv"' + (v === 'psv' ? ' selected' : '') + '>Certificado · Válvula</option></select>';
   }
-  function telaPdfsAntigos(empId) {
+  // arquivos e pastas soltos (lidos já no evento: a lista do navegador some depois)
+  function arquivosSoltos(e) {
+    var soltos = Array.from(e.dataTransfer.files || []);
+    var entradas = Array.from(e.dataTransfer.items || []).map(function (i) { return i.webkitGetAsEntry ? i.webkitGetAsEntry() : null; }).filter(Boolean);
+    return { soltos: soltos, entradas: entradas };
+  }
+  function telaPdfsAntigos(empId, soltar) {
     setTimeout(function () { guardarLocal({ m: 'pdfs', emp: empId }); }, 0);
     var emp = porId('empresas', empId) || {}, lista = [], dadosJson = null;
     var indicePortal = {};
@@ -1466,10 +1472,16 @@
     var zona = $('pp-soltar'), destacar = function (sim) { zona.style.background = sim ? 'rgba(59,130,246,.12)' : ''; zona.style.borderColor = sim ? 'var(--azul,#3b82f6)' : ''; };
     ['dragenter', 'dragover'].forEach(function (ev) { zona.addEventListener(ev, function (e) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; destacar(true); }); });
     zona.addEventListener('dragleave', function () { destacar(false); });
-    zona.addEventListener('drop', async function (e) {
+    zona.addEventListener('drop', function (e) {
       e.preventDefault(); destacar(false);
-      var soltos = Array.from(e.dataTransfer.files || []); // guardado já: a lista some depois do primeiro await
-      var itens = Array.from(e.dataTransfer.items || []), entradas = itens.map(function (i) { return i.webkitGetAsEntry ? i.webkitGetAsEntry() : null; }).filter(Boolean);
+      var sol = arquivosSoltos(e); receberSoltos(sol.soltos, sol.entradas);
+    });
+    // arrastado no Painel do portal: abre esta janela já com os arquivos
+    if (soltar) setTimeout(function () {
+      if (soltar.area && $('pp-area')) $('pp-area').value = soltar.area;
+      if (soltar.soltos.length || soltar.entradas.length) receberSoltos(soltar.soltos, soltar.entradas);
+    }, 0);
+    async function receberSoltos(soltos, entradas) {
       if (!entradas.length) { adicionar(soltos); return; }
       zona.querySelector('b').textContent = 'Lendo os arquivos…';
       var listas = await Promise.all(entradas.map(function (en) { return lerEntrada(en, ''); }));
@@ -1479,7 +1491,7 @@
       if (!lidos.length && soltos.length) lidos = soltos;
       if (!lidos.length) toast('O navegador não conseguiu ler a pasta. Use o botão "Escolher pasta" ou arraste o ZIP.');
       await adicionar(lidos);
-    });
+    }
     $('pp-tipo').onchange = function () { delete $('pp-serv').dataset.mexido; desenhar(); };
     $('pp-serv').onchange = function () { this.dataset.mexido = '1'; desenhar(); };
     $('pp-os').addEventListener('change', function () { desenhar(); });
@@ -2044,6 +2056,18 @@
               (p.umAno ? '<button class="btn peq" data-gp-umano=""' + esc(p.umAno.join('|')) + '">Calibração + 1 ano</button>' : '') +
               (p.paraCal ? '<button class="btn peq" data-gp-paracal="' + esc(p.paraCal.join('|')) + '">Passar para Calibração</button>' : '') + '</div>';
           }).join('') + '</div>' : '') +
+        '<div id="gp-soltar" title="Arraste aqui ou clique para escolher" style="border:2px dashed var(--borda,#334155);border-radius:12px;padding:14px;margin:10px 0;text-align:center;cursor:pointer;transition:background .15s,border-color .15s">' +
+          '<b>📂 Arraste aqui os PDFs, a pasta ou o ZIP</b><div class="muted" style="font-size:12px">ou clique para escolher · pastas "Área ..." viram áreas · os prazos são lidos de cada relatório</div></div>' +
+        (function () {
+          // uma caixa por área da planta: o que for solto nela vai para aquela área
+          var areas = Object.keys(idx).map(function (k) { return String(idx[k].area || '').trim(); }).filter(function (a, i, l) { return a && l.indexOf(a) === i; }).sort(function (a, b) { return a.localeCompare(b, 'pt-BR'); });
+          return '<div style="display:flex;flex-wrap:wrap;gap:8px;margin:-2px 0 10px;align-items:stretch">' +
+            areas.map(function (a) {
+              var n = Object.keys(idx).filter(function (k) { return String(idx[k].area || '').trim() === a; }).length;
+              return '<div class="gp-area-alvo" data-area="' + esc(a) + '" title="Solte aqui os PDFs desta área" style="flex:1 1 160px;border:2px dashed var(--borda,#334155);border-radius:10px;padding:10px 12px;cursor:pointer;transition:background .15s,border-color .15s"><b>Área ' + esc(a) + '</b><div class="muted" style="font-size:12px">' + n + ' documento(s) · solte aqui</div></div>';
+            }).join('') +
+            '<div class="gp-area-alvo" data-area="" data-nova="1" title="Solte aqui e escreva o nome da área" style="flex:1 1 160px;border:2px dashed var(--borda,#334155);border-radius:10px;padding:10px 12px;cursor:pointer"><b>+ Nova área</b><div class="muted" style="font-size:12px">solte aqui e escreva o nome</div></div></div>';
+        })() +
         '<div class="gp-filtros"><input id="gp-q" placeholder="Buscar TAG, equipamento, arquivo, nº…" value="' + esc(f.q) + '">' +
           '<select id="gp-tipo"><option value="">Todos os tipos</option>' + Object.keys(GP_TIPOS).map(function (t) { return '<option value="' + t + '"' + (f.tipo === t ? ' selected' : '') + '>' + GP_TIPOS[t] + '</option>'; }).join('') + '</select>' +
           '<select id="gp-os"><option value="">Todas as OS</option>' + oss.map(function (o) { return '<option' + (f.os === o ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>' +
@@ -2068,6 +2092,33 @@
       $('gp-fechar').onclick = fechar;
       $('gp-vercomo').onclick = function () { window.open(urlPortal() + '?ver_como=' + encodeURIComponent(empId), '_blank'); };
       $('gp-add').onclick = function () { telaPdfsAntigos(empId); };
+      if ($('gp-soltar')) $('gp-soltar').onclick = function () { telaPdfsAntigos(empId); };
+      el.querySelectorAll('.gp-area-alvo').forEach(function (z) {
+        var cor = function (sim) { z.style.background = sim ? 'rgba(245,158,11,.14)' : ''; z.style.borderColor = sim ? 'var(--amb,#f59e0b)' : ''; };
+        var areaDaCaixa = function () { if (!z.dataset.nova) return z.dataset.area; var a = prompt('Nome da área (ex.: Pintura, Body Shop):', ''); return a ? a.trim() : null; };
+        ['dragenter', 'dragover'].forEach(function (ev) { z.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; cor(true); }); });
+        z.addEventListener('dragleave', function () { cor(false); });
+        z.addEventListener('drop', function (e) {
+          e.preventDefault(); e.stopPropagation(); cor(false);
+          var sol = arquivosSoltos(e), a = areaDaCaixa(); if (a === null) return;
+          sol.area = a; telaPdfsAntigos(empId, sol);
+        });
+        z.onclick = function () { var a = areaDaCaixa(); if (a === null) return; telaPdfsAntigos(empId, { soltos: [], entradas: [], area: a }); };
+      });
+      // arrastar em qualquer lugar do painel abre o "Adicionar documentos" já com os arquivos
+      if (!el.dataset.soltar) {
+        el.dataset.soltar = '1';
+        var marcar = function (sim) { var z = $('gp-soltar'); if (z) { z.style.background = sim ? 'rgba(59,130,246,.12)' : ''; z.style.borderColor = sim ? 'var(--azul,#3b82f6)' : ''; } };
+        ['dragenter', 'dragover'].forEach(function (ev) { el.addEventListener(ev, function (e) { if (!e.dataTransfer || Array.from(e.dataTransfer.types || []).indexOf('Files') < 0) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; marcar(true); }); });
+        el.addEventListener('dragleave', function (e) { if (e.target === el || e.target.id === 'gp-soltar') marcar(false); });
+        el.addEventListener('drop', function (e) {
+          if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+          e.preventDefault(); marcar(false);
+          if (document.getElementById('pp-soltar')) return; // a janela já está aberta: ela recebe
+          telaPdfsAntigos(el.dataset.emp || empId, arquivosSoltos(e));
+        });
+      }
+      el.dataset.emp = empId;
       $('gp-cli').onchange = function () { fechar(); telaGestaoPortal(this.value); };
       if (!carregado) return;
       var refiltrar = function () { f.q = $('gp-q').value; f.tipo = $('gp-tipo').value; f.os = $('gp-os').value; f.pend = $('gp-pend').checked; var pos = $('gp-q').selectionStart, foco = document.activeElement && document.activeElement.id; desenhar(); if (foco === 'gp-q') { $('gp-q').focus(); $('gp-q').setSelectionRange(pos, pos); } };
