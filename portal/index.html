@@ -1357,7 +1357,7 @@
       sec('empresa', 'Dados da empresa', lin('Empresa', e.nome) + lin('CNPJ', e.cnpj) + lin('Endereço', e.endereco) + lin('Contato', e.contato) + lin('Telefone', e.telefone) + lin('E-mail', e.email) +
         '<a class="btn sec peq" target="_blank" rel="noopener" href="' + esc(pedirProposta('Olá! Sou da ' + (e.nome || 'empresa') + ' e preciso corrigir os dados da empresa no Portal do Cliente IDEALLE: ')) + '">Algum dado errado? Avise a IDEALLE</a>') +
       ((estado.unidades || []).length > 1 ? sec('unidade', 'Unidade', '<p class="muted" style="margin:0">Você cuida de mais de uma unidade. Escolha qual quer ver:</p>' + seletorUnidade()) : '') +
-      sec('pessoas', 'Pessoas com acesso', VER_COMO ? '<p class="muted" style="margin:0">Visualização do sócio: as pessoas são gerenciadas no Cronos.</p>' :
+      sec('pessoas', 'Pessoas com acesso', VER_COMO ? '<p class="muted" style="margin:0">Visualização do sócio: aqui o cliente vê quem tem acesso e convida até ' + MAX_CONVIDADOS + ' pessoas da empresa (cada uma com o próprio e-mail e senha). Esses acessos só abrem o portal desta empresa. No Cronos você vê e tira o acesso de qualquer pessoa.</p>' :
         anonimo ? '<p class="muted" style="margin:0">Entrando pelo link sem senha não dá para convidar pessoas.</p>' : '<div id="cfg-pessoas" class="muted">Carregando…</div>') +
       sec('contrato', 'Contrato e serviços', lin('Acesso ao portal até', a.acessoAte ? data(a.acessoAte) : '') + lin('Serviços contratados', contratados.join(', ') || '—') +
         '<a class="btn sec peq" target="_blank" rel="noopener" href="' + esc(pedirProposta('Olá! Sou da ' + (e.nome || 'empresa') + ' e quero falar sobre o contrato do Portal do Cliente IDEALLE (acesso até ' + (a.acessoAte ? data(a.acessoAte) : '—') + ').')) + '">Renovar ou contratar serviços</a>') +
@@ -1477,7 +1477,7 @@
             '<button class="btn sec peq" type="button" data-copiar>Copiar</button></div>';
           caixa.querySelector('[data-copiar]').onclick = function () { navigator.clipboard.writeText(msg).then(function () { caixa.querySelector('[data-copiar]').textContent = 'Copiado'; }); };
           document.getElementById('cfg-pessoas').appendChild(caixa);
-        } catch (e) { $('cc-erro').textContent = 'Não foi possível criar o convite: ' + msgErro(e); bt.disabled = false; }
+        } catch (e) { $('cc-erro').textContent = e && e.code === 'permission-denied' ? 'Este e-mail não pode ser convidado pelo portal. Se a pessoa precisa de acesso, fale com a IDEALLE.' : 'Não foi possível criar o convite: ' + msgErro(e); bt.disabled = false; }
       };
     } catch (e) {
       console.warn(e);
