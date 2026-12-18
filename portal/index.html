@@ -306,6 +306,12 @@
   #cfg details.cfg-sec { background: var(--card); border: 1px solid var(--linha); border-radius: 12px; }
   #cfg details.cfg-sec > summary { cursor: pointer; list-style: none; padding: 14px 16px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   #cfg details.cfg-sec > summary::-webkit-details-marker { display: none; }
+  #cfg details.cfg-sec { transition: border-color .15s, background .15s; }
+  #cfg details.cfg-sec > summary { border-radius: 12px; transition: background .15s, color .15s; }
+  #cfg details.cfg-sec:hover { border-color: var(--amb); }
+  #cfg details.cfg-sec > summary:hover { background: rgba(245,158,11,.12); color: var(--amb-t, #fbbf24); }
+  #cfg details.cfg-sec > summary:hover::after { color: var(--amb-t, #fbbf24); }
+  #cfg details.cfg-sec[open] > summary { color: var(--amb-t, #fbbf24); }
   #cfg details.cfg-sec > summary::after { content: '›'; color: var(--muted); font-size: 1.3rem; transition: transform .15s; }
   #cfg details.cfg-sec[open] > summary::after { transform: rotate(90deg); }
   #cfg .cfg-in { padding: 0 16px 16px; display: flex; flex-direction: column; gap: 10px; font-size: .92rem; }
