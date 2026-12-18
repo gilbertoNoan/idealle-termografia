@@ -1171,6 +1171,7 @@
       '<div id="pp-serv-box" style="display:none"><label>Para qual serviço do portal (ART / padrão)</label>' + selServico('id="pp-serv"', '') + '</div>' +
       '<div><label>OS (para todos os que não tiverem no nome)</label><input id="pp-os" list="pp-oss" placeholder="clique e escolha a OS do cliente"></div>' +
       '<datalist id="pp-oss">' + cache.ordens.filter(function (o) { return o.empresaId === empId; }).map(codOS).filter(Boolean).filter(function (o, i, a) { return a.indexOf(o) === i; }).sort().reverse().map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist>' +
+      '<div><label>Área da planta (quando não estiver no nome da pasta)</label><input id="pp-area" placeholder="ex.: Pintura (pastas \'Área Pintura\' já viram área)"></div>' +
       '<div><label>Data da inspeção/calibração (quando não estiver no nome)</label><input id="pp-data" type="date"></div>' +
       '<div><label>Validade da calibração (só certificados)</label><input id="pp-val" type="date">' +
       '<label style="display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:400;cursor:pointer"><input type="checkbox" id="pp-semval" style="width:auto"> Sem validade (ex.: descaracterização)</label></div></div>' +
@@ -1253,13 +1254,22 @@
         try { assinantes = assinaturasDoPdf(new Uint8Array(await f.arrayBuffer())); } catch (e) { assinantes = null; }
         var tipoAuto = g.cal ? 'calibracao' : g.nr13 ? 'nr13' : tipoPeloNome(f.name, caminho);
         if (tipoAuto === 'calibracao' && !g.cal) g.psv = /psv|v[aá]lvula|valvula/i.test(caminho + ' ' + f.name);
-        var item = { file: f, pasta: pastaDe(caminho), arquivo: f.name.replace(/_ASSTMP(\.pdf)$/i, '$1'), tag: g.tag, os: g.os, data: g.data, psv: g.psv, tipoAuto: tipoAuto, assinantes: assinantes };
+        var item = { file: f, pasta: pastaDe(caminho), area: areaDoCaminho(caminho), arquivo: f.name.replace(/_ASSTMP(\.pdf)$/i, '$1'), tag: g.tag, os: g.os, data: g.data, psv: g.psv, tipoAuto: tipoAuto, assinantes: assinantes };
         aplicarJson(item); lista.push(item);
       }
       desenhar(); infoJson();
     }
     // Dados da pasta em JSON (formato idealle-portal-documentos): cada PDF já vem com tipo, TAG, OS, nº, calibração e validade
     // pasta de cada equipamento (ex.: TAG-VP-02): arquivos de mesmo nome em equipamentos diferentes (4 REGISTRO FOTOGRAFICO.pdf)
+    // pasta "Área Body Shop PDF OK" → área "Body Shop" (planta grande separada por área)
+    function areaDoCaminho(caminho) {
+      var ps = String(caminho || '').split('/').slice(0, -1);
+      for (var i = ps.length - 1; i >= 0; i--) {
+        var m = ps[i].match(/^\s*[áaÁA]rea[\s_-]+(.+)$/);
+        if (m) return m[1].replace(/[\s_-]*(pdfs?|ok|finalizad[oa]s?)([\s_-]+(pdfs?|ok))*\s*$/i, '').replace(/\s+/g, ' ').trim();
+      }
+      return '';
+    }
     function pastaDe(caminho) { var ps = String(caminho || '').split('/'); return ps.length > 1 ? ps[ps.length - 2] : ''; }
     // nome sem acento, caixa, espaço ou _ : "6 Registro de Ocorrência_2026.pdf" = "6_Registro_de_Ocorrencia_2026.pdf"
     function nomeChave(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[\s_]+/g, ' ').trim(); }
@@ -1419,6 +1429,9 @@
               Object.assign(meta, dadosEquip);
             }
           }
+          // área da planta (pasta "Área ..." ou o campo Área): o portal agrupa os equipamentos da OS por área
+          var areaX = x.area || ($('pp-area') ? $('pp-area').value.trim() : '');
+          if (areaX && tipoX !== 'art' && tipoX !== 'padrao') meta.area = areaX;
           // a mesma ART / o mesmo padrão em várias OS: o mesmo PDF enviado para outra OS soma a OS (não tira da anterior)
           var anterior = antigos[chave];
           if ((tipoX === 'art' || tipoX === 'padrao') && anterior && (anterior.tipo || 'nr13') === tipoX) {

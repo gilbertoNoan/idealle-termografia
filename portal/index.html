@@ -295,6 +295,12 @@
   .carregando { text-align: center; color: var(--muted); padding: 18vh 16px; }
   .esconder { display: none !important; }
   @media (max-width: 600px) { h1 { font-size: 22px; } .kpi { flex: 1 1 40%; } .serv { min-height: 0; } }
+  /* Áreas da planta dentro da OS */
+  tr.arealin { cursor: pointer; background: rgba(245,158,11,.06); }
+  tr.arealin:hover { background: rgba(245,158,11,.14); }
+  tr.arealin td { padding-top: 12px; padding-bottom: 12px; border-top: 1px solid var(--borda); }
+  tr.arealin .area-seta { display: inline-block; transition: transform .15s; color: var(--amb-t, #fbbf24); }
+  tr.arealin.aberta .area-seta { transform: rotate(90deg); }
   /* Configurações (painel lateral) */
   #cfg-fundo { position: fixed; inset: 0; background: rgba(2,6,23,.6); z-index: 60; opacity: 0; pointer-events: none; transition: opacity .2s; }
   #cfg-fundo.aberto { opacity: 1; pointer-events: auto; }
@@ -1109,7 +1115,14 @@
         if (!porTag[k]) { porTag[k] = { tag: x.tipo === 'spda' || x.tipo === 'desenquadramento' ? '' : x.tag, docs: [] }; grupos.push(porTag[k]); }
         porTag[k].docs.push(x);
       });
-      grupos.sort(function (a, b) { return (a.tag ? 0 : 1) - (b.tag ? 0 : 1) || String(a.tag).localeCompare(String(b.tag), 'pt-BR', { numeric: true }); });
+      // planta grande: equipamentos separados por área (pasta "Área ..." no envio ou área do laudo)
+      grupos.forEach(function (g) {
+        var v0 = vasos.filter(function (w) { return g.tag && w.tag === g.tag; })[0] || {}, d0 = g.docs.filter(function (x) { return x.area; })[0];
+        g.area = String(v0.area || (d0 && d0.area) || (g.docs.length && dadosDoEquip(g.docs).area) || '').trim();
+      });
+      var areasOs = grupos.map(function (g) { return g.area; }).filter(function (a, i, l) { return a && l.indexOf(a) === i; });
+      var porArea = areasOs.length > 1 && !soCal;
+      grupos.sort(function (a, b) { return (porArea ? ((a.area ? 0 : 1) - (b.area ? 0 : 1) || a.area.localeCompare(b.area, 'pt-BR')) : 0) || (a.tag ? 0 : 1) - (b.tag ? 0 : 1) || String(a.tag).localeCompare(String(b.tag), 'pt-BR', { numeric: true }); });
       var linhaDoc = function (x, noGrupo) {
         var v = vasos.filter(function (w) { return w.tag === x.tag; })[0] || {}, p = PARECER[x.parecer || v.parecer];
         var td = tipoDoc(x), nomeDoc = x.tipo === 'calibracao' ? 'Certificado ' + (x.numero || '') : td.nome;
@@ -1121,7 +1134,23 @@
           '<td>' + (p ? '<span class="chip ' + p[1] + '">' + p[0] + '</span>' : '<span class="sub">—</span>') + '</td>') +
           '<td style="text-align:right">' + botoesIcone(x) + '</td></tr>';
       };
+      var areaAtual = null;
       var linhasOs = soCal ? blocosCalPorTag(itensCal, false) : grupos.map(function (g) {
+        var htmlG = linhaGrupo(g);
+        if (!porArea) return htmlG;
+        var cabArea = '';
+        if (g.area !== areaAtual) {
+          areaAtual = g.area;
+          var doArea = grupos.filter(function (x) { return x.area === g.area; });
+          var venc = doArea.filter(function (x) { var v1 = vasos.filter(function (w) { return x.tag && w.tag === x.tag; })[0] || {}; var pr = v1.proximo || dadosDoEquip(x.docs).proximo; return pr && sitProx(pr) !== 'ok' && sitProx(pr) !== 'emdia'; }).length;
+          cabArea = '<tr class="arealin" onclick="window.__areaToggle(this)" title="Clique para ver os equipamentos desta área"><td colspan="6"><span class="area-seta">▸</span> <b>' + esc(g.area ? 'Área ' + g.area : 'Outros equipamentos') + '</b>' +
+            ' <span class="sub">· ' + plural(doArea.length, 'equipamento', 'equipamentos') + (venc ? ' · <span style="color:var(--warn-c,#fbbf24)">' + venc + ' com prazo a cuidar</span>' : '') + '</span></td></tr>';
+        }
+        return cabArea + htmlG.replace(/<tr(?=[\s>])/g, '<tr data-ar="1" style="display:none"');
+      }).join('') + tagsSemDoc.map(function (v) {
+        return '<tr><td><span class="tagchip"><i></i>' + esc(v.tag) + '</span></td><td><b style="text-transform:uppercase">' + esc(v.nome || '—') + '</b></td><td>' + data(v.dataInspecao) + '</td><td colspan="3"><span class="sub">Laudo ainda não liberado</span></td></tr>';
+      }).join('');
+      function linhaGrupo(g) {
         if (!g.tag && (g.docs[0].tipo === 'spda' || g.docs[0].tipo === 'desenquadramento')) return linhaDoc(g.docs[0]);
         g.docs.sort(function (a, b) { return tipoDoc(a).ordem - tipoDoc(b).ordem; });
         var v = vasos.filter(function (w) { return w.tag === g.tag; })[0] || {};
@@ -1139,13 +1168,11 @@
             (e.externo && e.interno && e.externo !== e.interno ? ' · externo ' + mesAno(e.externo) + ', interno ' + mesAno(e.interno) : '') + '</div>' : '<span class="sub">—</span>') + '</td>' +
           '<td>' + (pq ? '<span class="chip ' + pq[1] + '">' + pq[0] + '</span>' : '<span class="sub">—</span>') + '</td><td></td></tr>';
         return cab + g.docs.map(function (x) { return linhaDoc(x, true); }).join('');
-      }).join('') + tagsSemDoc.map(function (v) {
-        return '<tr><td><span class="tagchip"><i></i>' + esc(v.tag) + '</span></td><td><b style="text-transform:uppercase">' + esc(v.nome || '—') + '</b></td><td>' + data(v.dataInspecao) + '</td><td colspan="3"><span class="sub">Laudo ainda não liberado</span></td></tr>';
-      }).join('');
+      }
       var cabTabela = soDq ? '<th>TAG</th><th>Equipamento</th><th>Avaliação</th><th></th><th>Resultado</th><th style="text-align:right">PDF</th>' : '<th>TAG</th><th>Equipamento</th><th>Inspeção</th><th>Próxima inspeção</th><th>Parecer</th><th style="text-align:right">PDF</th>';
       var det = '<div class="osdet">' + (linhasOs ? (soCal ? linhasOs : '<div class="tabela"><table><thead><tr>' + cabTabela + '</tr></thead><tbody>' + linhasOs + '</tbody></table></div>')
         : '<p class="vazio" style="margin:0">' + (termo ? 'Os laudos de termografia desta OS abrem no botão abaixo.' : 'Os relatórios desta OS ainda não foram liberados pela IDEALLE.') + '</p>') + '</div>';
-      var seta = '<span class="osseta">' + (pdfsOs.length ? 'Ver ' + (soCal ? pdfsOs.length + ' documento(s)' : plural(grupos.length, 'laudo', 'laudos') + (grupos.length < pdfsOs.length ? ' · ' + pdfsOs.length + ' documentos' : '')) : soCal ? 'Ver certificados' : 'Ver relatórios') + ' <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>';
+      var seta = '<span class="osseta">' + (pdfsOs.length ? 'Ver ' + (porArea ? areasOs.length + ' áreas · ' : '') + (soCal ? pdfsOs.length + ' documento(s)' : plural(grupos.length, 'laudo', 'laudos') + (grupos.length < pdfsOs.length ? ' · ' + pdfsOs.length + ' documentos' : '')) : soCal ? 'Ver certificados' : 'Ver relatórios') + ' <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>';
       return '<div class="oscard"><div class="oscab" role="button" tabindex="0" aria-expanded="false" title="Clique para ver os relatórios desta OS"><span class="mono" style="font-size:17px;color:var(--texto)">' + esc(o.codigo) + '</span>' +
         (st ? '<span class="chip ' + (st === 'Concluída' ? 'c-ok' : 'c-warn') + '">' + esc(st === 'Concluída' ? 'Concluída' : 'Em andamento') + '</span>' : '') +
         '<span class="sub">' + data(o.abertura) + ' · ' + (pdfsOs.length || !termo ? pdfsOs.length + ' documento(s)' : (termo.qtd || 0) + ' ponto(s) de termografia') + (o.servicos.length ? ' · ' + esc(o.servicos.join(', ')) : '') + '</span>' + seta + '</div>' +
@@ -1462,6 +1489,10 @@
       '<select onchange="window.__trocarUnidade(this.value)" style="background:var(--card,#111827);color:inherit;border:1px solid rgba(148,163,184,.35);border-radius:10px;padding:6px 10px;font:inherit;max-width:100%">' +
       un.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === estado.empId ? ' selected' : '') + '>' + esc(x.nome || x.id) + '</option>'; }).join('') + '</select></label>';
   }
+  window.__areaToggle = function (tr) {
+    var abrir = !tr.classList.contains('aberta'); tr.classList.toggle('aberta', abrir);
+    for (var n = tr.nextElementSibling; n && !n.classList.contains('arealin'); n = n.nextElementSibling) if (n.hasAttribute('data-ar')) n.style.display = abrir ? '' : 'none';
+  };
   window.__trocarUnidade = function (id) {
     if (VER_COMO) { location.href = location.pathname + '?ver_como=' + encodeURIComponent(id); return; }
     try { localStorage.setItem('portal-unidade-' + estado.uid, id); } catch (e) {}
