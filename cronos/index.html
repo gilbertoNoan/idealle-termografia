@@ -1259,8 +1259,9 @@
         aplicarJson(item); lista.push(item);
       }
       desenhar(); infoJson();
-      lerPrazosDosPdfs();
+      leituraPrazos = lerPrazosDosPdfs().catch(function (e) { console.warn(e); });
     }
+    var leituraPrazos = null;
     // Relatório feito fora do sistema: lê o texto do PDF e acha inspeção, próximos exames (externo/interno), categoria e parecer
     async function lerPrazosDosPdfs() {
       // têm prazo: relatórios NR-13 e de tubulação (próximos exames) e certificados de calibração (validade).
@@ -1273,7 +1274,7 @@
       });
       if (!fila.length) return;
       var pdfjs;
-      try { pdfjs = await carregarPdfJs(); } catch (e) { console.warn(e); return; }
+      try { pdfjs = await carregarPdfJs(); } catch (e) { console.warn(e); if ($('pp-status')) $('pp-status').innerHTML = '<span style="color:var(--warn,#f59e0b);font-weight:700">Não deu para abrir o leitor de PDF (internet?): os prazos não foram lidos. Recarregue a página e escolha os arquivos de novo, ou digite a próxima inspeção.</span>'; return; }
       for (var i = 0; i < fila.length; i++) {
         var x = fila[i]; x.lidoTentado = true;
         if ($('pp-status')) $('pp-status').textContent = 'Lendo os prazos dos relatórios: ' + (i + 1) + ' de ' + fila.length + '…';
@@ -1492,6 +1493,8 @@
         $('pp-status').innerHTML = '<span style="color:var(--bad,#f87171);font-weight:700">' + esc(msg) + '</span>';
         toast('Escolha os PDFs ou o ZIP antes de enviar.'); return;
       }
+      // espera terminar a leitura dos prazos dos PDFs (senão vão sem próxima inspeção)
+      if (leituraPrazos) { $('pp-status').textContent = 'Terminando de ler os prazos dos PDFs…'; await leituraPrazos; }
       var osPadrao = $('pp-os').value.trim().toUpperCase(), dataPadrao = $('pp-data').value, val = $('pp-val').value;
       // a ART aparece na OS dela no portal: sem OS não tem onde mostrar
       var artSemOs = lista.filter(function (x) { return x.tipo === 'art' && !x.os && !osPadrao; });
