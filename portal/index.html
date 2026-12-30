@@ -626,10 +626,19 @@
     var comPagina = { nr13: 1, tubulacao: 1, desenquadramento: 1, calibracao: 1, spda: 1 };
     var nomeServ = {}; SERVICOS.forEach(function (s) { nomeServ[s[0]] = s[1]; });
     // cada documento vai para os serviços dele que não têm página de OS (grupo = todos os serviços da área)
-    var porServ = {};
+    // Documento do grupo (ex.: ART de "todos os serviços de mecânica") só aparece aqui num serviço sem página que o
+    // cliente contratou; senão fica só dentro das OS (NR-13, calibração...). Sem isso a ART da NR-13 saía em "Linha de vida".
+    var porServ = {}, vistos = {}, sv = (estado.dados && estado.dados.servicos) || {};
     docsTodos().forEach(function (x) {
       if (!EXTRAS_OS[x.tipo] || !x.servico) return;
-      SERVICOS.forEach(function (s) { if (!comPagina[s[0]] && servicoDoDoc(x, s[0])) (porServ[s[0]] = porServ[s[0]] || []).push(x); });
+      var grupo = /^g:/.test(x.servico);
+      SERVICOS.forEach(function (s) {
+        if (comPagina[s[0]] || !servicoDoDoc(x, s[0])) return;
+        if (grupo && !servicoAtivo(sv, s[0])) return;
+        var ch = s[0] + '|' + x.tipo + '|' + String(x.arquivo || '').toLowerCase() + '|' + (x.os || '');
+        if (vistos[ch]) return; vistos[ch] = 1;
+        (porServ[s[0]] = porServ[s[0]] || []).push(x);
+      });
     });
     if (!Object.keys(porServ).length) return '';
     return '<section><div class="tit-sec"><h2>ART e certificados dos padrões</h2></div><div class="card" style="display:flex;flex-direction:column;gap:10px">' +
